@@ -34,6 +34,9 @@ export interface Filtros {
   comp: boolean
   ext: boolean
   percentil: number
+  pub?: boolean
+  form?: boolean
+  proj?: boolean
 }
 
 export const PESOS_PADRAO: Pesos = { P: 0.5, F: 0.3, J: 0.2 }
@@ -45,6 +48,48 @@ const GRUPOS: [keyof Pesos, number[]][] = [
 ]
 
 export const ehDocente = (r: Rede, i: number) => r.camadas[r.nos[i][1]] !== 'Externo'
+
+export interface PerfilDocentes {
+  /** 1 quando o docente não tem nenhuma aresta com outro docente na rede completa. */
+  semParDocente: Uint8Array
+  /** 1 quando o docente tem zero publicações (artigos, eventos, livros/capítulos) no total. */
+  semPublicacao: Uint8Array
+}
+
+/** Identifica docentes sem colaboração com outros docentes e docentes sem nenhuma publicação no total. */
+export function perfilDocentes(r: Rede): PerfilDocentes {
+  const N = r.nos.length
+  const E = r.arestas.length
+  const T = r.tipos.length
+  const pubIndices = GRUPOS[0][1].filter((t) => t < T)
+  const isDoc = new Uint8Array(N)
+  for (let i = 0; i < N; i++) {
+    if (ehDocente(r, i)) isDoc[i] = 1
+  }
+  const grauDD = new Uint32Array(N)
+  const totalPub = new Float64Array(N)
+  for (let k = 0; k < E; k++) {
+    const a = r.arestas[k]
+    const u = a[0]
+    const v = a[1]
+    if (isDoc[u] && isDoc[v]) {
+      grauDD[u]++
+      grauDD[v]++
+    }
+    let pubs = 0
+    for (let p = 0; p < pubIndices.length; p++) pubs += a[5 + pubIndices[p]] ?? 0
+    totalPub[u] += pubs
+    totalPub[v] += pubs
+  }
+  const semParDocente = new Uint8Array(N)
+  const semPublicacao = new Uint8Array(N)
+  for (let i = 0; i < N; i++) {
+    if (!isDoc[i]) continue
+    if (grauDD[i] === 0) semParDocente[i] = 1
+    if (totalPub[i] === 0) semPublicacao[i] = 1
+  }
+  return { semParDocente, semPublicacao }
+}
 
 /** Muda um peso e redistribui o restante, mantendo a soma em 1. */
 export function normaliza(p: Pesos, chave: keyof Pesos, valor: number): Pesos {
@@ -269,6 +314,24 @@ export function filtraRede(
     limiarPeso = ord[idx]
   }
 
+  const filtraTipo = f.pub === false || f.form === false || f.proj === false
+  const tiposAtivos: number[] = []
+  if (filtraTipo) {
+    for (const [g, ts] of GRUPOS) {
+      if ((g === 'P' && f.pub !== false) || (g === 'F' && f.form !== false) || (g === 'J' && f.proj !== false)) {
+        for (const t of ts) if (t < r.tipos.length) tiposAtivos.push(t)
+      }
+    }
+  }
+  const arestaTemTipo = (k: number) => {
+    if (!filtraTipo) return true
+    const a = r.arestas[k]
+    for (let i = 0; i < tiposAtivos.length; i++) {
+      if ((a[5 + tiposAtivos[i]] ?? 0) > 0) return true
+    }
+    return false
+  }
+
   const egoSet = visao === 'ego' && sel !== null && camadaOk[sel] ? new Set<number>([sel]) : null
   if (egoSet && sel !== null) {
     for (let k = 0; k < E; k++) {
@@ -277,6 +340,7 @@ export function filtraRede(
         v = a[1]
       if (!camadaOk[u] || !camadaOk[v]) continue
       if (f.percentil > 0 && w[k] < limiarPeso) continue
+      if (!arestaTemTipo(k)) continue
       if (u === sel) egoSet.add(v)
       else if (v === sel) egoSet.add(u)
     }
@@ -293,6 +357,7 @@ export function filtraRede(
       v = a[1]
     if (!camadaOk[u] || !camadaOk[v]) continue
     if (f.percentil > 0 && w[k] < limiarPeso) continue
+    if (!arestaTemTipo(k)) continue
     if (egoSet && (!egoSet.has(u) || !egoSet.has(v))) continue
     arestasVisiveis[k] = 1
     contArestas++
@@ -426,6 +491,8 @@ export interface DetalhesNo {
   camada: string
   categoria: string
   comunidade: number | null
+  semParDocente: boolean
+  semPublicacao: boolean
   grau: number
   forca: number
   porTipo: { tipo: string; total: number }[]
@@ -443,15 +510,20 @@ export function detalhesNo(
   const n = r.nos[idx]
   const ehDoc = ehDocente(r, idx)
   const T = r.tipos.length
+  const pubIndices = GRUPOS[0][1].filter((t) => t < T)
   const somaTipos = new Float64Array(T)
   const viz: { idx: number; codigo: string; peso: number; ehDoc: boolean }[] = []
   let forca = 0
+  let temParDocente = false
+  let totalPub = 0
 
   for (let k = 0; k < r.arestas.length; k++) {
-    if (!arestasVisiveis[k]) continue
     const a = r.arestas[k]
     if (a[0] !== idx && a[1] !== idx) continue
     const outro = a[0] === idx ? a[1] : a[0]
+    if (ehDoc && ehDocente(r, outro)) temParDocente = true
+    for (let p = 0; p < pubIndices.length; p++) totalPub += a[5 + pubIndices[p]] ?? 0
+    if (!arestasVisiveis[k]) continue
     const peso = w[k]
     forca += peso
     for (let t = 0; t < T; t++) somaTipos[t] += a[5 + t]
@@ -459,13 +531,18 @@ export function detalhesNo(
   }
   viz.sort((a, b) => b.peso - a.peso || a.idx - b.idx)
 
+  const grupo = ehDoc && com ? (com.particao.get(idx) ?? null) : null
+  const comunidade = grupo !== null && com && (com.tamanhos[grupo] ?? 0) > 1 ? grupo : null
+
   return {
     idx,
     codigo: n[0],
     ehDoc,
     camada: r.camadas[n[1]],
     categoria: r.categorias[n[2]],
-    comunidade: ehDoc && com ? (com.particao.get(idx) ?? null) : null,
+    comunidade,
+    semParDocente: ehDoc && !temParDocente,
+    semPublicacao: ehDoc && totalPub === 0,
     grau: viz.length,
     forca,
     porTipo: r.tipos.map((tipo, t) => ({ tipo, total: somaTipos[t] })),

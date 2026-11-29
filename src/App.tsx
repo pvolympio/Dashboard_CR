@@ -8,6 +8,7 @@ import {
   detalhesNo,
   exportaComunidadesCSV,
   filtraRede,
+  perfilDocentes,
   type ConfigInstituto,
   type ModeloPeso,
   type ModoCor,
@@ -15,7 +16,15 @@ import {
   type Rede,
   type Visao,
 } from './lib/rede'
-import { AREA_CORES, CATEGORIA_CORES, CATEGORIA_NOMES, PALETA, TIPO_NOMES } from './lib/rotulos'
+import {
+  AREA_CORES,
+  CATEGORIA_CORES,
+  CATEGORIA_NOMES,
+  DOCENTE_SEM_PAR_COR,
+  DOCENTE_SEM_PUB_COR,
+  PALETA,
+  TIPO_NOMES,
+} from './lib/rotulos'
 import type { ReferenciaAleatoria } from './lib/simulacao'
 import { useLouvain } from './lib/useLouvain'
 import { parseHash, serializaHash } from './lib/urlState'
@@ -47,6 +56,8 @@ export default function App() {
     filtros,
     sel,
     grupoRealcado,
+    destaquePerfil,
+    destacarEspeciais,
     afastados,
     setModelo,
     setPeso,
@@ -59,6 +70,8 @@ export default function App() {
     setFiltro,
     seleciona,
     realcaGrupo,
+    realcaPerfil,
+    setDestacarEspeciais,
     afastaDocente,
     toggleSim,
     reinicia,
@@ -126,12 +139,28 @@ export default function App() {
   }, [seleciona, toggleApresentacao])
 
   const w = useMemo(() => (rede ? calculaPesos(rede, modelo, pesos) : new Float64Array()), [rede, modelo, pesos])
+  const perfil = useMemo(() => (rede ? perfilDocentes(rede) : null), [rede])
   const afastadosSet = useMemo(() => new Set(afastados), [afastados])
   const filtrada = useMemo(
     () => (rede ? filtraRede(rede, w, filtros, afastadosSet, visao, sel) : null),
     [rede, w, filtros, afastadosSet, visao, sel],
   )
   const { com, calculando } = useLouvain(rede, w, resolucao)
+
+  const { docentesSemPar, docentesSemPub, codigosSemPub } = useMemo(() => {
+    if (!rede || !perfil) {
+      return { docentesSemPar: [] as string[], docentesSemPub: [] as string[], codigosSemPub: new Set<string>() }
+    }
+    const semPar: string[] = []
+    const semPub: string[] = []
+    for (let i = 0; i < rede.nos.length; i++) {
+      if (perfil.semParDocente[i]) semPar.push(rede.nos[i][0])
+      if (perfil.semPublicacao[i]) semPub.push(rede.nos[i][0])
+    }
+    semPar.sort()
+    semPub.sort()
+    return { docentesSemPar: semPar, docentesSemPub: semPub, codigosSemPub: new Set(semPub) }
+  }, [rede, perfil])
 
   const membrosPorGrupo = useMemo(() => {
     if (!rede || !com) return [] as string[][]
@@ -153,24 +182,33 @@ export default function App() {
   )
 
   const legendaAtual = useMemo(() => {
+    const extrasEspeciais = [
+      ...(docentesSemPar.length > 0 ? [{ cor: DOCENTE_SEM_PAR_COR, label: 'Sem trabalho com outro docente' }] : []),
+      ...(docentesSemPub.length > 0 ? [{ cor: DOCENTE_SEM_PUB_COR, label: 'Sem publicações no total' }] : []),
+    ]
     if (modoCor === 'area') {
       return [
         { cor: AREA_CORES['Matemática'], label: 'Matemática' },
         { cor: AREA_CORES['Computação'], label: 'Computação' },
+        ...(destacarEspeciais ? extrasEspeciais : []),
         { cor: AREA_CORES.Externo, label: 'Externo' },
       ]
     }
     if (modoCor === 'categoria') {
-      return Object.entries(CATEGORIA_NOMES).map(([k, label]) => ({ cor: CATEGORIA_CORES[k], label }))
+      return [
+        ...Object.entries(CATEGORIA_NOMES).map(([k, label]) => ({ cor: CATEGORIA_CORES[k], label })),
+        ...(destacarEspeciais ? extrasEspeciais : []),
+      ]
     }
     return [
       { cor: PALETA[0], label: 'Docentes por comunidade' },
+      ...extrasEspeciais,
       { cor: AREA_CORES.Externo, label: 'Externo' },
     ]
-  }, [modoCor])
+  }, [modoCor, destacarEspeciais, docentesSemPar.length, docentesSemPub.length])
 
   if (erro) return <p className="err">Não foi possível carregar os dados: {erro}</p>
-  if (!rede || !filtrada || !com) return <p className="err">Carregando…</p>
+  if (!rede || !filtrada || !com || !perfil) return <p className="err">Carregando…</p>
 
   const gruposCount = com.tamanhos.filter((n) => n > 1).length
   const maxVinculo = det?.vinculos[0]?.peso || 1
@@ -207,6 +245,7 @@ export default function App() {
         w={w}
         filtrada={filtrada}
         com={com}
+        perfil={perfil}
         onCameraReady={(c) => {
           camRef.current = c
         }}
@@ -355,6 +394,18 @@ export default function App() {
               </button>
             ))}
           </div>
+          {modoCor !== 'comunidade' && (
+            <div className="checks" style={{ marginTop: 6 }}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={destacarEspeciais}
+                  onChange={(e) => setDestacarEspeciais(e.target.checked)}
+                />{' '}
+                Destacar sem par / sem pub.
+              </label>
+            </div>
+          )}
 
           <h2>Tamanho dos nós</h2>
           <div className="seg" role="group" aria-label="Critério de tamanho dos nós">
@@ -417,6 +468,32 @@ export default function App() {
             <label>
               <input type="checkbox" checked={filtros.ext} onChange={(e) => setFiltro('ext', e.target.checked)} />{' '}
               Externos
+            </label>
+          </div>
+          <div className="checks" style={{ marginTop: 4 }} aria-label="Tipos de cooperação">
+            <label>
+              <input
+                type="checkbox"
+                checked={filtros.pub !== false}
+                onChange={(e) => setFiltro('pub', e.target.checked)}
+              />{' '}
+              Publicações
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={filtros.form !== false}
+                onChange={(e) => setFiltro('form', e.target.checked)}
+              />{' '}
+              Formação
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={filtros.proj !== false}
+                onChange={(e) => setFiltro('proj', e.target.checked)}
+              />{' '}
+              Projetos
             </label>
           </div>
           <label className="sl">
@@ -510,7 +587,8 @@ export default function App() {
                         <button
                           key={cod}
                           type="button"
-                          className="chip-doc"
+                          className={`chip-doc ${codigosSemPub.has(cod) ? 'chip-sem-pub' : ''}`}
+                          title={codigosSemPub.has(cod) ? `${cod} · Sem publicações no total` : cod}
                           onClick={() => {
                             const idx = rede.nos.findIndex((no) => no[0] === cod)
                             if (idx !== -1) {
@@ -525,6 +603,70 @@ export default function App() {
                     </div>
                   </div>
                 ),
+            )}
+            {docentesSemPar.length > 0 && (
+              <div className={`grp grp-especial ${destaquePerfil === 'semPar' ? 'on' : ''}`}>
+                <button
+                  type="button"
+                  className="row-btn"
+                  aria-pressed={destaquePerfil === 'semPar'}
+                  onClick={() => realcaPerfil('semPar')}
+                >
+                  <i style={{ background: DOCENTE_SEM_PAR_COR }} />
+                  <span>Sem trabalho com outro docente</span>
+                  <b>{docentesSemPar.length}</b>
+                </button>
+                <div className="grp-membros">
+                  {docentesSemPar.map((cod) => (
+                    <button
+                      key={cod}
+                      type="button"
+                      className={`chip-doc ${codigosSemPub.has(cod) ? 'chip-sem-pub' : ''}`}
+                      onClick={() => {
+                        const idx = rede.nos.findIndex((no) => no[0] === cod)
+                        if (idx !== -1) {
+                          seleciona(idx)
+                          camRef.current?.focusNode(idx)
+                        }
+                      }}
+                    >
+                      {cod}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {docentesSemPub.length > 0 && (
+              <div className={`grp grp-especial ${destaquePerfil === 'semPub' ? 'on' : ''}`}>
+                <button
+                  type="button"
+                  className="row-btn"
+                  aria-pressed={destaquePerfil === 'semPub'}
+                  onClick={() => realcaPerfil('semPub')}
+                >
+                  <i style={{ background: DOCENTE_SEM_PUB_COR }} />
+                  <span>Sem publicações no total</span>
+                  <b>{docentesSemPub.length}</b>
+                </button>
+                <div className="grp-membros">
+                  {docentesSemPub.map((cod) => (
+                    <button
+                      key={cod}
+                      type="button"
+                      className="chip-doc chip-sem-pub"
+                      onClick={() => {
+                        const idx = rede.nos.findIndex((no) => no[0] === cod)
+                        if (idx !== -1) {
+                          seleciona(idx)
+                          camRef.current?.focusNode(idx)
+                        }
+                      }}
+                    >
+                      {cod}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
         </section>
@@ -575,6 +717,16 @@ export default function App() {
               ×
             </button>
           </div>
+          {(det.semParDocente || det.semPublicacao) && (
+            <div className="insp-tags">
+              {det.semParDocente && (
+                <span className="status-tag status-sem-par">Sem trabalho conjunto com outro docente</span>
+              )}
+              {det.semPublicacao && (
+                <span className="status-tag status-sem-pub">Sem nenhuma publicação no total</span>
+              )}
+            </div>
+          )}
           <div className="insp-meta" aria-live="polite">
             <div>
               <small>Grau</small>

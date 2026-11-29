@@ -169,7 +169,7 @@ export function SimuladorPanel({
         const prox = proximoAfastamento(rede, new Set(atual), cenarioAtivo)
         if (prox === null) setAnimando(false)
         else afastaDocente(prox)
-      }, 260)
+      }, 650)
       return () => window.clearInterval(timer)
     }
 
@@ -190,7 +190,7 @@ export function SimuladorPanel({
         return
       }
       afastaDocente(e.data.prox)
-      timer = window.setTimeout(agendaPasso, 260)
+      timer = window.setTimeout(agendaPasso, 650)
     }
 
     agendaPasso()

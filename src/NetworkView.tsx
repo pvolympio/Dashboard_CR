@@ -1,8 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Graph from 'graphology'
 import Sigma from 'sigma'
-import { ehDocente, layoutEgocentrico, type Comunidades, type Rede, type RedeFiltrada } from './lib/rede'
-import { AREA_CORES, CATEGORIA_CORES, CATEGORIA_NOMES, PALETA } from './lib/rotulos'
+import {
+  ehDocente,
+  layoutEgocentrico,
+  type Comunidades,
+  type PerfilDocentes,
+  type Rede,
+  type RedeFiltrada,
+} from './lib/rede'
+import {
+  AREA_CORES,
+  CATEGORIA_CORES,
+  CATEGORIA_NOMES,
+  DOCENTE_SEM_PAR_COR,
+  DOCENTE_SEM_PUB_COR,
+  PALETA,
+  TIPO_NOMES,
+} from './lib/rotulos'
 import { useStore } from './store'
 
 interface HoverInfo {
@@ -11,6 +26,9 @@ interface HoverInfo {
   grau: number
   forca: number
   grupo: number | null
+  semParDocente: boolean
+  semPublicacao: boolean
+  porTipo: { tipo: string; total: number }[]
   x: number
   y: number
 }
@@ -39,7 +57,7 @@ const leCores = (): CoresTema => {
     edgeExt: st.getPropertyValue('--edge-ext').trim(),
     extDot: st.getPropertyValue('--ext-dot').trim(),
     sel: st.getPropertyValue('--sel').trim(),
-    dim: st.getPropertyValue('--dim').trim(),
+    dim: st.getPropertyValue('--node-dim').trim() || st.getPropertyValue('--dim').trim(),
   }
 }
 
@@ -48,20 +66,26 @@ export function NetworkView({
   w,
   filtrada,
   com,
+  perfil,
   onCameraReady,
 }: {
   rede: Rede
   w: Float64Array
   filtrada: RedeFiltrada
   com: Comunidades
+  perfil: PerfilDocentes
   onCameraReady?: (ctrl: CameraCtrl) => void
 }) {
   const el = useRef<HTMLDivElement>(null)
+  const fxRef = useRef<HTMLCanvasElement>(null)
   const sg = useRef<Sigma | null>(null)
   const grafoRef = useRef<Graph | null>(null)
   const coresRef = useRef<CoresTema>(leCores())
+  const animSizesRef = useRef<Float32Array | null>(null)
+  const prevAfastadosRef = useRef<Set<number>>(new Set())
+  const dissolucoesRef = useRef<{ id: number; start: number; edges: number[] }[]>([])
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null)
-  const { sel, modoCor, modoTamanho, grupoRealcado, visao } = useStore()
+  const { sel, modoCor, modoTamanho, grupoRealcado, destaquePerfil, destacarEspeciais, visao, afastados } = useStore()
 
   const { wmax, gmaxVis, fmaxVis } = useMemo(() => {
     let wm = 0,
@@ -88,7 +112,23 @@ export function NetworkView({
     return s
   }, [sel, rede.arestas, filtrada.arestasVisiveis])
 
-  const live = useRef({ w, wmax, gmaxVis, fmaxVis, filtrada, com, sel, viz, modoCor, modoTamanho, grupoRealcado })
+  const live = useRef({
+    w,
+    wmax,
+    gmaxVis,
+    fmaxVis,
+    filtrada,
+    com,
+    perfil,
+    sel,
+    viz,
+    modoCor,
+    modoTamanho,
+    grupoRealcado,
+    destaquePerfil,
+    destacarEspeciais,
+    animSizes: null as Float32Array | null,
+  })
   const onCameraReadyRef = useRef(onCameraReady)
   useEffect(() => {
     onCameraReadyRef.current = onCameraReady
@@ -149,11 +189,20 @@ export function NetworkView({
 
         let color = C.extDot
         if (L.modoCor === 'categoria') color = doc || foco !== null ? catColors[i] : C.extDot
-        else if (doc)
-          color = L.modoCor === 'comunidade' ? PALETA[(L.com.particao.get(i) ?? 0) % PALETA.length] : areaColors[i]
+        else if (doc) {
+          color =
+            L.modoCor === 'comunidade'
+              ? PALETA[(L.com.particao.get(i) ?? 0) % PALETA.length]
+              : areaColors[i]
+        }
+        if (doc && (L.modoCor === 'comunidade' || L.destacarEspeciais)) {
+          if (L.perfil.semPublicacao[i]) color = DOCENTE_SEM_PUB_COR
+          else if (L.perfil.semParDocente[i]) color = DOCENTE_SEM_PAR_COR
+        }
 
         let label = labels[i]
         let zIndex = doc ? 2 : 0
+        let forceLabel = i === foco
 
         if (foco !== null) {
           if (i === foco || focoViz?.has(i)) {
@@ -176,18 +225,32 @@ export function NetworkView({
           } else {
             zIndex = 3
           }
+        } else if (L.destaquePerfil !== null) {
+          const emPerfil =
+            doc && (L.destaquePerfil === 'semPar' ? L.perfil.semParDocente[i] === 1 : L.perfil.semPublicacao[i] === 1)
+          if (!emPerfil) {
+            color = C.dim
+            label = ''
+            zIndex = 0
+          } else {
+            color = L.destaquePerfil === 'semPub' ? DOCENTE_SEM_PUB_COR : DOCENTE_SEM_PAR_COR
+            zIndex = 4
+            forceLabel = true
+          }
         }
 
         let size = doc ? 6 : 1.35
-        if (L.modoTamanho === 'grau') {
+        if (L.animSizes && L.animSizes.length > i && L.animSizes[i] > 0) {
+          size = L.animSizes[i]
+        } else if (L.modoTamanho === 'grau') {
           size = doc ? 5 + 10 * Math.sqrt(L.filtrada.grauVisivel[i] / L.gmaxVis) : 1.35
         } else if (L.modoTamanho === 'forca') {
           size = doc ? 5 + 10 * Math.sqrt(L.filtrada.forcaVisivel[i] / L.fmaxVis) : 1.35
         }
         if (foco !== null && !doc && focoViz?.has(i)) size = 3.2
-        if (i === foco) size = Math.max(size, 9)
+        if (i === foco || (L.destaquePerfil !== null && forceLabel)) size = Math.max(size, 9)
 
-        return { ...d, hidden: false, color, label, forceLabel: i === foco, size, zIndex }
+        return { ...d, hidden: false, color, label, forceLabel, size, zIndex }
       },
       edgeReducer: (k, d) => {
         const idx = +k,
@@ -213,6 +276,12 @@ export function NetworkView({
             ? { ...d, hidden: false, size: size + 0.6, color: C.sel }
             : { ...d, hidden: false, size, color: C.dim }
         }
+        if (L.destaquePerfil !== null) {
+          const alvo = L.destaquePerfil === 'semPar' ? L.perfil.semParDocente : L.perfil.semPublicacao
+          return alvo[a[0]] === 1 || alvo[a[1]] === 1
+            ? { ...d, hidden: false, size: size + 0.6, color: C.sel }
+            : { ...d, hidden: false, size, color: C.dim }
+        }
         return { ...d, hidden: false, size, color: dd ? C.edge : C.edgeExt }
       },
     })
@@ -222,11 +291,14 @@ export function NetworkView({
       hoverId = id
       const vizSet = new Set<number>()
       const L = live.current
+      const T = rede.tipos.length
+      const somaTipos = new Float64Array(T)
       for (let k = 0; k < E; k++) {
         if (!L.filtrada.arestasVisiveis[k]) continue
         const a = rede.arestas[k]
-        if (a[0] === id) vizSet.add(a[1])
-        else if (a[1] === id) vizSet.add(a[0])
+        if (a[0] !== id && a[1] !== id) continue
+        vizSet.add(a[0] === id ? a[1] : a[0])
+        for (let t = 0; t < T; t++) somaTipos[t] += a[5 + t]
       }
       hoverViz = vizSet
       if (el.current) el.current.style.cursor = 'pointer'
@@ -236,14 +308,23 @@ export function NetworkView({
         const n = rede.nos[id]
         const doc = isDoc[id] === 1
         const cw = el.current.clientWidth || 800
+        const ch = el.current.clientHeight || 600
+        const grupoIdx = doc ? (L.com.particao.get(id) ?? null) : null
+        const grupo = grupoIdx !== null && (L.com.tamanhos[grupoIdx] ?? 0) > 1 ? grupoIdx : null
+        const porTipo = rede.tipos
+          .map((tipo, t) => ({ tipo, total: Math.round(somaTipos[t]) }))
+          .filter((t) => t.total > 0)
         setHoverInfo({
           codigo: n[0],
           subtitulo: doc ? `Docente · ${rede.camadas[n[1]]}` : (CATEGORIA_NOMES[rede.categorias[n[2]]] ?? 'Externo'),
           grau: L.filtrada.grauVisivel[id],
           forca: L.filtrada.forcaVisivel[id],
-          grupo: doc ? (L.com.particao.get(id) ?? null) : null,
-          x: Math.min(Math.max(12, vp.x + 14), Math.max(12, cw - 210)),
-          y: Math.max(12, vp.y - 18),
+          grupo,
+          semParDocente: doc && L.perfil.semParDocente[id] === 1,
+          semPublicacao: doc && L.perfil.semPublicacao[id] === 1,
+          porTipo,
+          x: Math.min(Math.max(12, vp.x + 14), Math.max(12, cw - 255)),
+          y: Math.min(Math.max(12, vp.y - 18), Math.max(12, ch - 240)),
         })
       }
       s.refresh()
@@ -347,40 +428,341 @@ export function NetworkView({
     }
   }, [rede])
 
-  // Recalcula o layout apenas na visão egocêntrica e restaura as coordenadas originais ao sair dela
+  // Recalcula o layout apenas na visão egocêntrica e anima a transição de coordenadas
   useEffect(() => {
     const g = grafoRef.current,
       s = sg.current
     if (!g || !s) return
-    if (visao === 'ego' && sel !== null) {
-      const pos = layoutEgocentrico(rede, filtrada.nosVisiveis, sel)
-      pos.forEach(([x, y], idx) => {
+    const alvo =
+      visao === 'ego' && sel !== null
+        ? layoutEgocentrico(rede, filtrada.nosVisiveis, sel)
+        : null
+    if (alvo) s.getCamera().animatedReset({ duration: 280 })
+
+    const reduzido = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const origens = new Map<number, [number, number]>()
+    const destinos = new Map<number, [number, number]>()
+    let mudou = false
+
+    for (let i = 0; i < rede.nos.length; i++) {
+      const k = String(i)
+      if (!g.hasNode(k)) continue
+      const n = rede.nos[i]
+      const tx = alvo ? (alvo.get(i)?.[0] ?? n[3]) : n[3]
+      const ty = alvo ? (alvo.get(i)?.[1] ?? n[4]) : n[4]
+      const sx = (g.getNodeAttribute(k, 'x') as number) ?? n[3]
+      const sy = (g.getNodeAttribute(k, 'y') as number) ?? n[4]
+      if (Math.abs(tx - sx) > 1e-4 || Math.abs(ty - sy) > 1e-4) {
+        mudou = true
+        origens.set(i, [sx, sy])
+        destinos.set(i, [tx, ty])
+      }
+    }
+    if (!mudou) return
+
+    if (reduzido) {
+      destinos.forEach(([tx, ty], idx) => {
         const k = String(idx)
-        if (g.hasNode(k)) {
-          g.setNodeAttribute(k, 'x', x)
-          g.setNodeAttribute(k, 'y', y)
-        }
+        g.setNodeAttribute(k, 'x', tx)
+        g.setNodeAttribute(k, 'y', ty)
       })
-      s.getCamera().animatedReset({ duration: 200 })
-    } else {
-      for (let i = 0; i < rede.nos.length; i++) {
-        const k = String(i),
-          n = rede.nos[i]
-        if (g.hasNode(k)) {
-          g.setNodeAttribute(k, 'x', n[3])
-          g.setNodeAttribute(k, 'y', n[4])
+      s.refresh()
+      return
+    }
+
+    let raf = 0
+    const inicio = performance.now()
+    const duracao = 520
+    const passo = (agora: number) => {
+      const t = Math.min(1, (agora - inicio) / duracao)
+      const ease = 1 - Math.pow(1 - t, 3)
+      destinos.forEach(([tx, ty], idx) => {
+        const [sx, sy] = origens.get(idx)!
+        const k = String(idx)
+        g.setNodeAttribute(k, 'x', sx + (tx - sx) * ease)
+        g.setNodeAttribute(k, 'y', sy + (ty - sy) * ease)
+      })
+      s.refresh()
+      if (t < 1) raf = requestAnimationFrame(passo)
+    }
+    raf = requestAnimationFrame(passo)
+    return () => cancelAnimationFrame(raf)
+  }, [visao, sel, rede, filtrada.nosVisiveis])
+
+  // #5: Interpolação suave do tamanho dos nós ao alternar Grau / Força / Fixo ou pesos
+  useEffect(() => {
+    const N = rede.nos.length
+    const alvo = new Float32Array(N)
+    for (let i = 0; i < N; i++) {
+      const doc = ehDocente(rede, i)
+      if (!doc) {
+        alvo[i] = 1.35
+      } else if (modoTamanho === 'grau') {
+        alvo[i] = 5 + 10 * Math.sqrt(filtrada.grauVisivel[i] / gmaxVis)
+      } else if (modoTamanho === 'forca') {
+        alvo[i] = 5 + 10 * Math.sqrt(filtrada.forcaVisivel[i] / fmaxVis)
+      } else {
+        alvo[i] = 6
+      }
+    }
+
+    const reduzido = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!animSizesRef.current || animSizesRef.current.length !== N || reduzido) {
+      animSizesRef.current = alvo
+      live.current.animSizes = alvo
+      sg.current?.refresh()
+      return
+    }
+
+    const atual = animSizesRef.current
+    const origem = Float32Array.from(atual)
+    let mudou = false
+    for (let i = 0; i < N; i++) {
+      if (Math.abs(alvo[i] - origem[i]) > 0.05) {
+        mudou = true
+        break
+      }
+    }
+    if (!mudou) return
+
+    let raf = 0
+    const inicio = performance.now()
+    const duracao = 360
+    const passo = (agora: number) => {
+      const t = Math.min(1, (agora - inicio) / duracao)
+      const ease = 1 - Math.pow(1 - t, 3)
+      for (let i = 0; i < N; i++) {
+        atual[i] = origem[i] + (alvo[i] - origem[i]) * ease
+      }
+      live.current.animSizes = atual
+      sg.current?.refresh()
+      if (t < 1) raf = requestAnimationFrame(passo)
+    }
+    raf = requestAnimationFrame(passo)
+    return () => cancelAnimationFrame(raf)
+  }, [rede, filtrada, gmaxVis, fmaxVis, modoTamanho])
+
+  // #3: Registra dissolução quando novos docentes são afastados na simulação
+  useEffect(() => {
+    const prev = prevAfastadosRef.current
+    const novos = afastados.filter((id) => !prev.has(id))
+    prevAfastadosRef.current = new Set(afastados)
+    if (novos.length === 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    const agora = performance.now()
+    for (const id of novos) {
+      const edges: number[] = []
+      for (let k = 0; k < rede.arestas.length; k++) {
+        const a = rede.arestas[k]
+        if (a[0] === id) edges.push(a[1])
+        else if (a[1] === id) edges.push(a[0])
+      }
+      dissolucoesRef.current.push({ id, start: agora, edges: edges.slice(0, 40) })
+    }
+  }, [afastados, rede.arestas])
+
+  // Camada de efeitos no canvas: ondas, anel orbital, partículas em arestas (#1) e dissolução (#3)
+  useEffect(() => {
+    const canvas = fxRef.current,
+      s = sg.current,
+      container = el.current
+    if (!canvas || !s || !container) return
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+
+    const reduzido = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const temDissolucao = dissolucoesRef.current.length > 0
+    if (reduzido || (sel === null && destaquePerfil === null && !temDissolucao)) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      return
+    }
+
+    const alvos: { id: number; cor: string; orbital: boolean }[] = []
+    if (sel !== null) {
+      alvos.push({ id: sel, cor: coresRef.current.sel || '#3ea3af', orbital: true })
+    } else if (destaquePerfil !== null) {
+      const arr = destaquePerfil === 'semPar' ? perfil.semParDocente : perfil.semPublicacao
+      const cor = destaquePerfil === 'semPub' ? DOCENTE_SEM_PUB_COR : DOCENTE_SEM_PAR_COR
+      for (let i = 0; i < arr.length; i++) {
+        if (arr[i] === 1 && filtrada.nosVisiveis[i]) alvos.push({ id: i, cor, orbital: false })
+      }
+    }
+
+    // Arestas do nó selecionado para partículas (#1)
+    const particulaArestas: { outro: number; ratio: number }[] = []
+    if (sel !== null) {
+      for (let k = 0; k < rede.arestas.length; k++) {
+        if (!filtrada.arestasVisiveis[k]) continue
+        const a = rede.arestas[k]
+        if (a[0] === sel || a[1] === sel) {
+          particulaArestas.push({ outro: a[0] === sel ? a[1] : a[0], ratio: Math.min(1, w[k] / wmax) })
         }
       }
     }
-    s.refresh()
-  }, [visao, sel, rede, filtrada.nosVisiveis])
+
+    let raf = 0
+    const DUR_DISS = 1400
+    const desenha = (agora: number) => {
+      const dpr = window.devicePixelRatio || 1
+      const cw = container.clientWidth || 800
+      const ch = container.clientHeight || 600
+      if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+        canvas.width = Math.round(cw * dpr)
+        canvas.height = Math.round(ch * dpr)
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.clearRect(0, 0, cw, ch)
+
+      const sec = agora / 1000
+
+      // #1: Partículas viajando pelas arestas do nó selecionado
+      if (sel !== null && particulaArestas.length > 0) {
+        const ddSel = s.getNodeDisplayData(String(sel))
+        if (ddSel && !ddSel.hidden) {
+          const vpA = s.framedGraphToViewport({ x: ddSel.x, y: ddSel.y })
+          const corPart = coresRef.current.sel || '#3ea3af'
+          for (let j = 0; j < particulaArestas.length; j++) {
+            const { outro, ratio } = particulaArestas[j]
+            const ddB = s.getNodeDisplayData(String(outro))
+            if (!ddB || ddB.hidden) continue
+            const vpB = s.framedGraphToViewport({ x: ddB.x, y: ddB.y })
+            const count = ratio > 0.35 ? 2 : 1
+            const vel = 0.42 + ratio * 0.75
+            for (let p = 0; p < count; p++) {
+              const t = (sec * vel + j * 0.19 + p * 0.5) % 1
+              const px = vpA.x + (vpB.x - vpA.x) * t
+              const py = vpA.y + (vpB.y - vpA.y) * t
+              ctx.save()
+              ctx.globalAlpha = Math.sin(t * Math.PI) * (0.55 + ratio * 0.4)
+              ctx.fillStyle = corPart
+              ctx.beginPath()
+              ctx.arc(px, py, 1.8 + ratio * 2.1, 0, Math.PI * 2)
+              ctx.fill()
+              ctx.restore()
+            }
+          }
+        }
+      }
+
+      // Ondas concêntricas e anel orbital
+      for (let a = 0; a < alvos.length; a++) {
+        const alvo = alvos[a]
+        const dd = s.getNodeDisplayData(String(alvo.id))
+        if (!dd || dd.hidden) continue
+        const vp = s.framedGraphToViewport({ x: dd.x, y: dd.y })
+        const baseR = Math.max(8, dd.size + 4)
+
+        for (let r = 0; r < 2; r++) {
+          const fase = (sec * 0.65 + r * 0.5) % 1
+          const raio = baseR + fase * (alvo.orbital ? 28 : 20)
+          ctx.save()
+          ctx.globalAlpha = (1 - fase) * 0.55
+          ctx.strokeStyle = alvo.cor
+          ctx.lineWidth = 1.6
+          ctx.beginPath()
+          ctx.arc(vp.x, vp.y, raio, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.restore()
+        }
+
+        if (alvo.orbital) {
+          ctx.save()
+          ctx.translate(vp.x, vp.y)
+          ctx.rotate(sec * 0.7)
+          ctx.globalAlpha = 0.75
+          ctx.strokeStyle = alvo.cor
+          ctx.lineWidth = 1.4
+          ctx.setLineDash([4, 5])
+          ctx.beginPath()
+          ctx.arc(0, 0, baseR + 5, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.restore()
+        }
+      }
+
+      // #3: Dissolução em tempo real dos docentes afastados
+      const ativas: typeof dissolucoesRef.current = []
+      const corDiss = getComputedStyle(document.documentElement).getPropertyValue('--red').trim() || '#ff4d6d'
+      for (let d = 0; d < dissolucoesRef.current.length; d++) {
+        const item = dissolucoesRef.current[d]
+        const t = (agora - item.start) / DUR_DISS
+        if (t >= 1) continue
+        ativas.push(item)
+        const dd = s.getNodeDisplayData(String(item.id))
+        if (!dd) continue
+        const vp = s.framedGraphToViewport({ x: dd.x, y: dd.y })
+        const ease = 1 - Math.pow(1 - t, 3)
+
+        // Arestas retraindo
+        ctx.save()
+        ctx.strokeStyle = corDiss
+        ctx.lineWidth = 1.3
+        ctx.globalAlpha = (1 - t) * 0.65
+        for (let eIdx = 0; eIdx < item.edges.length; eIdx++) {
+          const ddV = s.getNodeDisplayData(String(item.edges[eIdx]))
+          if (!ddV) continue
+          const vpV = s.framedGraphToViewport({ x: ddV.x, y: ddV.y })
+          const ex = vpV.x + (vp.x - vpV.x) * ease
+          const ey = vpV.y + (vp.y - vpV.y) * ease
+          ctx.beginPath()
+          ctx.moveTo(vp.x, vp.y)
+          ctx.lineTo(ex, ey)
+          ctx.stroke()
+        }
+        ctx.restore()
+
+        // Núcleo encolhendo + onda de choque
+        ctx.save()
+        ctx.globalAlpha = (1 - t) * 0.85
+        ctx.fillStyle = corDiss
+        ctx.beginPath()
+        ctx.arc(vp.x, vp.y, Math.max(1, 10 * (1 - ease)), 0, Math.PI * 2)
+        ctx.fill()
+
+        ctx.strokeStyle = corDiss
+        ctx.lineWidth = 2
+        ctx.globalAlpha = (1 - t) * 0.7
+        ctx.beginPath()
+        ctx.arc(vp.x, vp.y, 8 + ease * 36, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.restore()
+      }
+      dissolucoesRef.current = ativas
+
+      if (alvos.length > 0 || ativas.length > 0) {
+        raf = requestAnimationFrame(desenha)
+      }
+    }
+    raf = requestAnimationFrame(desenha)
+    return () => {
+      cancelAnimationFrame(raf)
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+    }
+  }, [sel, destaquePerfil, perfil, filtrada.nosVisiveis, filtrada.arestasVisiveis, rede.arestas, w, wmax, afastados])
 
   useEffect(() => {
-    live.current = { w, wmax, gmaxVis, fmaxVis, filtrada, com, sel, viz, modoCor, modoTamanho, grupoRealcado }
+    live.current = {
+      w,
+      wmax,
+      gmaxVis,
+      fmaxVis,
+      filtrada,
+      com,
+      perfil,
+      sel,
+      viz,
+      modoCor,
+      modoTamanho,
+      grupoRealcado,
+      destaquePerfil,
+      destacarEspeciais,
+      animSizes: animSizesRef.current,
+    }
     sg.current?.refresh()
-  }, [w, wmax, gmaxVis, fmaxVis, filtrada, com, sel, viz, modoCor, modoTamanho, grupoRealcado])
+  }, [w, wmax, gmaxVis, fmaxVis, filtrada, com, perfil, sel, viz, modoCor, modoTamanho, grupoRealcado, destaquePerfil, destacarEspeciais])
   return (
     <div ref={el} className="canvas" aria-label="Grafo da rede de cooperação científica do IMC">
+      <canvas ref={fxRef} className="fx-canvas" aria-hidden="true" />
       {hoverInfo && (
         <div className="node-tip" style={{ left: hoverInfo.x, top: hoverInfo.y }} role="status">
           <div className="tip-head">
@@ -388,10 +770,26 @@ export function NetworkView({
             {hoverInfo.grupo !== null && <span>Grupo {hoverInfo.grupo + 1}</span>}
           </div>
           <div className="tip-sub">{hoverInfo.subtitulo}</div>
+          {(hoverInfo.semParDocente || hoverInfo.semPublicacao) && (
+            <div className="tip-tags">
+              {hoverInfo.semParDocente && <span className="status-tag status-sem-par">Sem colab. D–D</span>}
+              {hoverInfo.semPublicacao && <span className="status-tag status-sem-pub">Sem publicações</span>}
+            </div>
+          )}
           <div className="tip-meta">
             <span>Grau: <b>{hoverInfo.grau}</b></span>
             <span>Força: <b>{hoverInfo.forca.toFixed(2).replace('.', ',')}</b></span>
           </div>
+          {hoverInfo.porTipo.length > 0 && (
+            <ul className="tip-tipos">
+              {hoverInfo.porTipo.map((t) => (
+                <li key={t.tipo}>
+                  <span>{TIPO_NOMES[t.tipo] ?? t.tipo}</span>
+                  <b>{t.total.toLocaleString('pt-BR')}</b>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </div>

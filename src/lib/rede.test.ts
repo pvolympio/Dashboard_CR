@@ -14,6 +14,7 @@ import {
   institutoDoNo,
   layoutEgocentrico,
   normaliza,
+  perfilDocentes,
   PESOS_PADRAO,
   preparaSubgrafoDocentes,
   type Rede,
@@ -124,5 +125,42 @@ describe('Louvain', () => {
     expect(ag.nos[1].externos).toBe(2065)
     expect(ag.arestas.length).toBe(1)
     expect(ag.arestas[0].quantidade).toBeGreaterThan(0)
+  })
+
+  it('diferencia docentes sem trabalho com outro docente e docentes sem publicações no total', () => {
+    const p = perfilDocentes(rede)
+    const semPar = rede.nos
+      .map((n, i) => (p.semParDocente[i] ? n[0] : null))
+      .filter((x): x is string => x !== null)
+      .sort()
+    const semPub = rede.nos
+      .map((n, i) => (p.semPublicacao[i] ? n[0] : null))
+      .filter((x): x is string => x !== null)
+      .sort()
+    expect(semPar).toEqual(['D03', 'D12', 'D22', 'D36', 'D44'])
+    expect(semPub).toEqual(['D26'])
+
+    const f = filtraRede(rede, calculaM2(rede, PESOS_PADRAO), { mat: true, comp: true, ext: true, percentil: 0 })
+    const idxD36 = rede.nos.findIndex((n) => n[0] === 'D36')
+    const idxD26 = rede.nos.findIndex((n) => n[0] === 'D26')
+    const detD36 = detalhesNo(rede, calculaM2(rede, PESOS_PADRAO), f.arestasVisiveis, c, idxD36)
+    const detD26 = detalhesNo(rede, calculaM2(rede, PESOS_PADRAO), f.arestasVisiveis, c, idxD26)
+    expect(detD36.semParDocente).toBe(true)
+    expect(detD36.semPublicacao).toBe(false)
+    expect(detD36.comunidade).toBeNull()
+    expect(detD26.semParDocente).toBe(false)
+    expect(detD26.semPublicacao).toBe(true)
+
+    const fSoPub = filtraRede(rede, calculaM2(rede, PESOS_PADRAO), {
+      mat: true,
+      comp: true,
+      ext: true,
+      percentil: 0,
+      pub: true,
+      form: false,
+      proj: false,
+    })
+    expect(fSoPub.grauVisivel[idxD26]).toBe(0)
+    expect(fSoPub.contagens.arestas).toBeLessThan(f.contagens.arestas)
   })
 })

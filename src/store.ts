@@ -12,7 +12,9 @@ import {
 import type { Cenario } from './lib/simulacao'
 import type { EstadoURL } from './lib/urlState'
 
-const FILTROS_PADRAO: Filtros = { mat: true, comp: true, ext: true, percentil: 0 }
+const FILTROS_PADRAO: Filtros = { mat: true, comp: true, ext: true, percentil: 0, pub: true, form: true, proj: true }
+
+export type DestaquePerfil = 'semPar' | 'semPub' | null
 
 interface Estado {
   modelo: ModeloPeso
@@ -25,6 +27,8 @@ interface Estado {
   filtros: Filtros
   sel: number | null
   grupoRealcado: number | null
+  destaquePerfil: DestaquePerfil
+  destacarEspeciais: boolean
   simAberto: boolean
   afastados: number[]
   cenarioAtivo: Cenario | null
@@ -40,6 +44,8 @@ interface Estado {
   setFiltro: <K extends keyof Filtros>(k: K, v: Filtros[K]) => void
   seleciona: (i: number | null) => void
   realcaGrupo: (g: number | null) => void
+  realcaPerfil: (p: DestaquePerfil) => void
+  setDestacarEspeciais: (b: boolean) => void
   toggleSim: (aberto?: boolean) => void
   afastaDocente: (idx: number) => void
   reintegraDocente: (idx: number) => void
@@ -60,6 +66,8 @@ export const useStore = create<Estado>((set) => ({
   filtros: FILTROS_PADRAO,
   sel: null,
   grupoRealcado: null,
+  destaquePerfil: null,
+  destacarEspeciais: false,
   simAberto: false,
   afastados: [],
   cenarioAtivo: null,
@@ -82,8 +90,10 @@ export const useStore = create<Estado>((set) => ({
       sel: e.sel !== undefined ? e.sel : s.sel,
     })),
   setFiltro: (k, v) => set((s) => ({ filtros: { ...s.filtros, [k]: v } })),
-  seleciona: (sel) => set({ sel, grupoRealcado: null }),
-  realcaGrupo: (g) => set((s) => ({ grupoRealcado: s.grupoRealcado === g ? null : g, sel: null })),
+  seleciona: (sel) => set({ sel, grupoRealcado: null, destaquePerfil: null }),
+  realcaGrupo: (g) => set((s) => ({ grupoRealcado: s.grupoRealcado === g ? null : g, sel: null, destaquePerfil: null })),
+  realcaPerfil: (p) => set((s) => ({ destaquePerfil: s.destaquePerfil === p ? null : p, sel: null, grupoRealcado: null })),
+  setDestacarEspeciais: (destacarEspeciais) => set({ destacarEspeciais }),
   toggleSim: (aberto) => set((s) => ({ simAberto: aberto ?? !s.simAberto })),
   afastaDocente: (idx) =>
     set((s) =>
@@ -94,5 +104,13 @@ export const useStore = create<Estado>((set) => ({
   setCenarioAtivo: (cenarioAtivo) => set({ cenarioAtivo }),
   setAnimando: (animando) => set({ animando }),
   reinicia: () =>
-    set({ modelo: 'M2', pesos: PESOS_PADRAO, resolucao: 1, filtros: FILTROS_PADRAO, grupoRealcado: null }),
+    set({
+      modelo: 'M2',
+      pesos: PESOS_PADRAO,
+      resolucao: 1,
+      filtros: FILTROS_PADRAO,
+      grupoRealcado: null,
+      destaquePerfil: null,
+      destacarEspeciais: false,
+    }),
 }))

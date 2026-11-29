@@ -19,6 +19,9 @@ export const AREA_CORES: Record<string, string> = {
   Externo: '#9fb4b1',
 }
 
+export const DOCENTE_SEM_PAR_COR = '#64748b'
+export const DOCENTE_SEM_PUB_COR = '#c026d3'
+
 export const CATEGORIA_NOMES: Record<string, string> = {
   docente_imc: 'Docente do IMC',
   docente_outro_instituto: 'Docente (outro instituto)',

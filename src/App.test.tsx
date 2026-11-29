@@ -21,9 +21,11 @@ beforeEach(() => {
     modoTamanho: 'grau',
     visao: 'completa',
     apresentacao: false,
-    filtros: { mat: true, comp: true, ext: true, percentil: 0 },
+    filtros: { mat: true, comp: true, ext: true, percentil: 0, pub: true, form: true, proj: true },
     sel: null,
     grupoRealcado: null,
+    destaquePerfil: null,
+    destacarEspeciais: false,
     simAberto: false,
     afastados: [],
     cenarioAtivo: null,
@@ -72,5 +74,30 @@ describe('App (React Testing Library)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Afastar na simulação' }))
     await waitFor(() => expect(screen.getByText('0,9554')).toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Reintegrar D18' })).toBeInTheDocument()
+  })
+
+  it('exibe grupos diferenciados para docentes sem trabalho conjunto e sem publicações no total', async () => {
+    render(<App />)
+    await waitFor(() => expect(screen.getAllByText('Sem trabalho com outro docente').length).toBeGreaterThan(0))
+    expect(screen.getAllByText('Sem publicações no total').length).toBeGreaterThan(0)
+
+    const input = screen.getByLabelText(/Buscar nó/i)
+    fireEvent.change(input, { target: { value: 'D36' } })
+    fireEvent.submit(input.closest('form')!)
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Detalhes de D36' })).toBeInTheDocument())
+    expect(screen.getByText('Sem trabalho conjunto com outro docente')).toBeInTheDocument()
+
+    fireEvent.change(input, { target: { value: 'D26' } })
+    fireEvent.submit(input.closest('form')!)
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Detalhes de D26' })).toBeInTheDocument())
+    expect(screen.getByText('Sem nenhuma publicação no total')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Sem trabalho com outro docente/i }))
+    expect(useStore.getState().destaquePerfil).toBe('semPar')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Área' }))
+    const checkEspeciais = screen.getByLabelText(/Destacar sem par \/ sem pub\./i)
+    fireEvent.click(checkEspeciais)
+    expect(useStore.getState().destacarEspeciais).toBe(true)
   })
 })
