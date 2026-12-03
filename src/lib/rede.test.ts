@@ -120,10 +120,12 @@ describe('Louvain', () => {
   it('agrega a rede por instituto usando configuração genérica', () => {
     expect(institutoDoNo(rede, 0, CONFIG_PADRAO)).toBe('IMC')
     const ag = agregaPorInstituto(rede, calculaM2(rede, PESOS_PADRAO), CONFIG_PADRAO)
-    expect(ag.nos.map((n) => n.id)).toEqual(['IMC', 'Externo'])
+    expect(ag.temInstitutosDetalhados).toBe(false)
+    expect(ag.nos.map((n) => n.id)).toEqual(['IMC', 'Demais externos', 'Outros institutos UNIFEI'])
     expect(ag.nos[0].docentes).toBe(48)
-    expect(ag.nos[1].externos).toBe(2065)
-    expect(ag.arestas.length).toBe(1)
+    expect(ag.nos[1].externos).toBe(1989)
+    expect(ag.nos[2].externos).toBe(76)
+    expect(ag.arestas.length).toBeGreaterThanOrEqual(2)
     expect(ag.arestas[0].quantidade).toBeGreaterThan(0)
   })
 
@@ -158,9 +160,26 @@ describe('Louvain', () => {
       percentil: 0,
       pub: true,
       form: false,
+      banca: false,
       proj: false,
     })
     expect(fSoPub.grauVisivel[idxD26]).toBe(0)
     expect(fSoPub.contagens.arestas).toBeLessThan(f.contagens.arestas)
+
+    // Sem bancas, as 4 ligações Matemática ↔ Computação somem
+    const fSemBanca = filtraRede(rede, calculaM2(rede, PESOS_PADRAO), {
+      mat: true,
+      comp: true,
+      ext: true,
+      percentil: 0,
+      banca: false,
+    })
+    const matCompSemBanca = rede.arestas.filter((a, k) => {
+      if (!fSemBanca.arestasVisiveis[k]) return false
+      const c0 = rede.camadas[rede.nos[a[0]][1]]
+      const c1 = rede.camadas[rede.nos[a[1]][1]]
+      return (c0 === 'Matemática' && c1 === 'Computação') || (c0 === 'Computação' && c1 === 'Matemática')
+    })
+    expect(matCompSemBanca.length).toBe(0)
   })
 })

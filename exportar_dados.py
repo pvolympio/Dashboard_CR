@@ -22,7 +22,13 @@ def exportar(instituto: str, entrada: Path, saida: Path) -> None:
     T = [c for c in e.columns if c.startswith("n_") and c != "n_eventos"]
     cam = sorted(n.camada.unique())
     cat = sorted(n.categoria.astype(str).unique())
-    inst_col = n["instituto"].fillna(instituto) if "instituto" in n.columns else [instituto if c != "Externo" else "Externo" for c in n.camada]
+    if "instituto" in n.columns:
+        inst_col = [
+            str(v).strip() if pd.notna(v) and str(v).strip() != "" else (instituto if c != "Externo" else "Externo")
+            for v, c in zip(n["instituto"], n["camada"])
+        ]
+    else:
+        inst_col = [instituto if c != "Externo" else "Externo" for c in n.camada]
     insts = sorted({str(x) for x in inst_col})
 
     out = dict(

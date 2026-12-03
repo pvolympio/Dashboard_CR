@@ -25,7 +25,7 @@ import {
   PALETA,
   TIPO_NOMES,
 } from './lib/rotulos'
-import type { ReferenciaAleatoria } from './lib/simulacao'
+import { docentesDeLigacao, type ReferenciaAleatoria } from './lib/simulacao'
 import { useLouvain } from './lib/useLouvain'
 import { parseHash, serializaHash } from './lib/urlState'
 import { useStore } from './store'
@@ -180,11 +180,12 @@ export default function App() {
     () => (rede && visao === 'instituto' ? agregaPorInstituto(rede, w, config) : null),
     [rede, w, visao, config],
   )
+  const pontes = useMemo(() => (rede ? docentesDeLigacao(rede) : []), [rede])
 
   const legendaAtual = useMemo(() => {
     const extrasEspeciais = [
       ...(docentesSemPar.length > 0 ? [{ cor: DOCENTE_SEM_PAR_COR, label: 'Sem trabalho com outro docente' }] : []),
-      ...(docentesSemPub.length > 0 ? [{ cor: DOCENTE_SEM_PUB_COR, label: 'Sem publicações no total' }] : []),
+      ...(docentesSemPub.length > 0 ? [{ cor: DOCENTE_SEM_PUB_COR, label: 'Sem publicação em coautoria na rede' }] : []),
     ]
     if (modoCor === 'area') {
       return [
@@ -273,7 +274,7 @@ export default function App() {
           </span>
           {apresentacao && (
             <span>
-              <b>{fmtDec(com.Q, 3)}</b> mod. Q
+              <b>{fmtDec(com.Q, 3)}</b> mod. Q (docentes)
             </span>
           )}
         </div>
@@ -485,7 +486,15 @@ export default function App() {
                 checked={filtros.form !== false}
                 onChange={(e) => setFiltro('form', e.target.checked)}
               />{' '}
-              Formação
+              Orientações
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={filtros.banca !== false}
+                onChange={(e) => setFiltro('banca', e.target.checked)}
+              />{' '}
+              Bancas
             </label>
             <label>
               <input
@@ -551,7 +560,9 @@ export default function App() {
           <div className="kp" aria-live="polite">
             <div>
               <b>{fmtDec(com.Q, 3)}</b>
-              <small>modularidade Q</small>
+              <small title="Modularidade Q na sub-rede entre docentes (≈ 0,585; na rede completa é 0,720)">
+                mod. Q (docentes)
+              </small>
             </div>
             <div>
               <b>{gruposCount}</b>
@@ -588,7 +599,7 @@ export default function App() {
                           key={cod}
                           type="button"
                           className={`chip-doc ${codigosSemPub.has(cod) ? 'chip-sem-pub' : ''}`}
-                          title={codigosSemPub.has(cod) ? `${cod} · Sem publicações no total` : cod}
+                          title={codigosSemPub.has(cod) ? `${cod} · Sem publicação em coautoria na rede` : cod}
                           onClick={() => {
                             const idx = rede.nos.findIndex((no) => no[0] === cod)
                             if (idx !== -1) {
@@ -645,7 +656,7 @@ export default function App() {
                   onClick={() => realcaPerfil('semPub')}
                 >
                   <i style={{ background: DOCENTE_SEM_PUB_COR }} />
-                  <span>Sem publicações no total</span>
+                  <span>Sem publicação em coautoria na rede</span>
                   <b>{docentesSemPub.length}</b>
                 </button>
                 <div className="grp-membros">
@@ -668,21 +679,65 @@ export default function App() {
                 </div>
               </div>
             )}
+            {pontes.length > 0 && (
+              <div className="grp grp-especial">
+                <div className="row-head">
+                  <i style={{ background: 'var(--accent)' }} />
+                  <span>Docentes de ligação (Mat ↔ Comp)</span>
+                  <b>{pontes.length}</b>
+                </div>
+                <ul className="tipo-list" style={{ marginTop: 4 }}>
+                  {pontes.map((p) => (
+                    <li key={p.idx}>
+                      <button
+                        type="button"
+                        className="chip-doc"
+                        onClick={() => {
+                          seleciona(p.idx)
+                          camRef.current?.focusNode(p.idx)
+                        }}
+                      >
+                        {p.codigo}
+                      </button>
+                      <span className="muted-txt" style={{ flex: 1, marginLeft: 6 }}>
+                        {p.ligacoesEntreAreas}× · inter. {fmtDec(p.intermediacao, 3)}
+                      </span>
+                      <b>p={fmtDec(p.valorP, 3)}</b>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         </section>
 
       {redeInst && (
         <section className="card insp" aria-label="Visão agregada por instituto">
           <div className="kick">Visão por instituto (clique para expandir)</div>
+          {!redeInst.temInstitutosDetalhados && (
+            <div className="muted-txt" style={{ marginTop: 6 }}>
+              O JSON atual não traz o instituto individual dos 76 docentes de outros institutos da UNIFEI; reexporte com
+              a coluna <code>instituto</code> em <code>nos.csv</code>.
+            </div>
+          )}
           <div className="groups" style={{ marginTop: 8 }}>
             {redeInst.nos.map(no => (
               <button
                 key={no.id}
                 type="button"
                 className="row-btn"
-                onClick={() => setVisao(no.id === 'Externo' ? 'completa' : 'docentes')}
+                onClick={() => setVisao(no.id === 'IMC' || no.docentes > 0 ? 'docentes' : 'completa')}
               >
-                <i style={{ background: no.id === 'Externo' ? AREA_CORES.Externo : PALETA[0] }} />
+                <i
+                  style={{
+                    background:
+                      no.id === 'Demais externos' || no.id === 'Externo'
+                        ? AREA_CORES.Externo
+                        : no.id === 'Outros institutos UNIFEI'
+                          ? CATEGORIA_CORES.docente_outro_instituto
+                          : PALETA[0],
+                  }}
+                />
                 <span>{no.id}</span>
                 <b>{no.docentes > 0 ? `${no.docentes} doc.` : `${no.externos} ext.`}</b>
               </button>
@@ -723,7 +778,7 @@ export default function App() {
                 <span className="status-tag status-sem-par">Sem trabalho conjunto com outro docente</span>
               )}
               {det.semPublicacao && (
-                <span className="status-tag status-sem-pub">Sem nenhuma publicação no total</span>
+                <span className="status-tag status-sem-pub">Sem publicação em coautoria na rede</span>
               )}
             </div>
           )}
@@ -757,7 +812,7 @@ export default function App() {
           )}
           {det.porTipo.some((t) => t.total > 0) && (
             <div className="insp-sec">
-              <div className="kick">Cooperações por tipo</div>
+              <div className="kick">Produção e cooperações na rede</div>
               <ul className="tipo-list">
                 {det.porTipo
                   .filter((t) => t.total > 0)
@@ -767,6 +822,19 @@ export default function App() {
                       <b>{fmtInt(Math.round(t.total))}</b>
                     </li>
                   ))}
+              </ul>
+            </div>
+          )}
+          {det.colaboradoresPorCategoria.length > 0 && (
+            <div className="insp-sec">
+              <div className="kick">Colaboradores por categoria</div>
+              <ul className="tipo-list">
+                {det.colaboradoresPorCategoria.map((c) => (
+                  <li key={c.categoria}>
+                    <span>{CATEGORIA_NOMES[c.categoria] ?? c.categoria}</span>
+                    <b>{fmtInt(c.total)}</b>
+                  </li>
+                ))}
               </ul>
             </div>
           )}

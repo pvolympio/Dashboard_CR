@@ -12,7 +12,16 @@ import {
 import type { Cenario } from './lib/simulacao'
 import type { EstadoURL } from './lib/urlState'
 
-const FILTROS_PADRAO: Filtros = { mat: true, comp: true, ext: true, percentil: 0, pub: true, form: true, proj: true }
+const FILTROS_PADRAO: Filtros = {
+  mat: true,
+  comp: true,
+  ext: true,
+  percentil: 0,
+  pub: true,
+  form: true,
+  banca: true,
+  proj: true,
+}
 
 export type DestaquePerfil = 'semPar' | 'semPub' | null
 

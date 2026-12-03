@@ -5,6 +5,7 @@ import {
   LIMIAR_ALCANCE,
   LIMIAR_SD,
   proximoAfastamento,
+  rankingImpactoSaida,
   serieSimulacao,
   type Cenario,
   type MetricasSimulacao,
@@ -201,6 +202,7 @@ export function SimuladorPanel({
   }, [animando, cenarioAtivo, rede, afastaDocente, setAnimando])
 
   const serie = useMemo(() => serieSimulacao(rede, w, afastados), [rede, w, afastados])
+  const impactoSaida = useMemo(() => rankingImpactoSaida(rede, w, 6), [rede, w])
   const atual = serie[serie.length - 1]
   const k = atual.k
   const medSd = refAleat?.sd.p50[k]
@@ -281,12 +283,36 @@ export function SimuladorPanel({
                 {atual.alcance < LIMIAR_ALCANCE && <span className="warn-tag">função não preservada</span>}
               </div>
               <div className="met">
+                <small>Eficiência D–D</small>
+                <b>{fmt4(atual.eficiencia)}</b>
+              </div>
+              <div className="met">
                 <small>Vínculos entre áreas</small>
                 <b>{atual.vinculos}</b>
               </div>
               <div className="met">
                 <small>Peso retido</small>
                 <b>{fmt4(atual.peso)}</b>
+              </div>
+            </div>
+
+            <div className="sim-seq">
+              <div className="kick">Quem mais pesa ao sair (impacto individual)</div>
+              <div className="chips">
+                {impactoSaida.map((item) => {
+                  const jaAfastado = afastados.includes(item.idx)
+                  return (
+                    <button
+                      key={item.idx}
+                      type="button"
+                      className={`chip-doc ${jaAfastado ? 'on' : ''}`}
+                      title={`${item.codigo} (${item.area}) · −S_D ${fmt3(item.deltaSd)}, −Alc. ${fmt3(item.deltaAlcance)}, −Ef. ${fmt3(item.deltaEficiencia)}`}
+                      onClick={() => (jaAfastado ? reintegraDocente(item.idx) : afastaDocente(item.idx))}
+                    >
+                      {item.codigo} <span className="muted-tag">−{fmt3(item.impactoTotal)}</span>
+                    </button>
+                  )
+                })}
               </div>
             </div>
 

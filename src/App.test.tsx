@@ -21,7 +21,7 @@ beforeEach(() => {
     modoTamanho: 'grau',
     visao: 'completa',
     apresentacao: false,
-    filtros: { mat: true, comp: true, ext: true, percentil: 0, pub: true, form: true, proj: true },
+    filtros: { mat: true, comp: true, ext: true, percentil: 0, pub: true, form: true, banca: true, proj: true },
     sel: null,
     grupoRealcado: null,
     destaquePerfil: null,
@@ -76,21 +76,23 @@ describe('App (React Testing Library)', () => {
     expect(screen.getByRole('button', { name: 'Reintegrar D18' })).toBeInTheDocument()
   })
 
-  it('exibe grupos diferenciados para docentes sem trabalho conjunto e sem publicações no total', async () => {
+  it('exibe grupos diferenciados para docentes sem trabalho conjunto e sem publicação em coautoria', async () => {
     render(<App />)
     await waitFor(() => expect(screen.getAllByText('Sem trabalho com outro docente').length).toBeGreaterThan(0))
-    expect(screen.getAllByText('Sem publicações no total').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Sem publicação em coautoria na rede').length).toBeGreaterThan(0)
+    expect(screen.getByText('Docentes de ligação (Mat ↔ Comp)')).toBeInTheDocument()
 
     const input = screen.getByLabelText(/Buscar nó/i)
     fireEvent.change(input, { target: { value: 'D36' } })
     fireEvent.submit(input.closest('form')!)
     await waitFor(() => expect(screen.getByRole('region', { name: 'Detalhes de D36' })).toBeInTheDocument())
     expect(screen.getByText('Sem trabalho conjunto com outro docente')).toBeInTheDocument()
+    expect(screen.getByText('Colaboradores por categoria')).toBeInTheDocument()
 
     fireEvent.change(input, { target: { value: 'D26' } })
     fireEvent.submit(input.closest('form')!)
     await waitFor(() => expect(screen.getByRole('region', { name: 'Detalhes de D26' })).toBeInTheDocument())
-    expect(screen.getByText('Sem nenhuma publicação no total')).toBeInTheDocument()
+    expect(screen.getAllByText('Sem publicação em coautoria na rede').length).toBeGreaterThanOrEqual(2)
 
     fireEvent.click(screen.getByRole('button', { name: /Sem trabalho com outro docente/i }))
     expect(useStore.getState().destaquePerfil).toBe('semPar')

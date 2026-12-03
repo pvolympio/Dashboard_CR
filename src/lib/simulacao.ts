@@ -7,6 +7,7 @@ export interface MetricasSimulacao {
   docente: string | null
   sd: number
   alcance: number
+  eficiencia: number
   vinculos: number
   peso: number
 }
@@ -106,11 +107,38 @@ export function calculaMetricas(
     if (fila.length > maiorComp) maiorComp = fila.length
   }
 
+  // Eficiência global E(G_DD) entre docentes (normalizada pelo total de pares de docentes)
+  let somaInvDist = 0
+  const distEf = new Int32Array(N)
+  for (let i = 0; i < N; i++) {
+    if (!isDoc[i] || afastados.has(i)) continue
+    distEf.fill(-1)
+    distEf[i] = 0
+    fila.length = 0
+    fila.push(i)
+    let head = 0
+    while (head < fila.length) {
+      const u = fila[head++]
+      const du = distEf[u]
+      const viz = adjDoc[u]
+      for (let j = 0; j < viz.length; j++) {
+        const v = viz[j]
+        if (distEf[v] < 0) {
+          distEf[v] = du + 1
+          somaInvDist += 1 / (du + 1)
+          fila.push(v)
+        }
+      }
+    }
+  }
+  const paresDoc = totalDoc * (totalDoc - 1)
+
   return {
     k: afastados.size,
     docente,
     sd: totalDoc > 0 ? maiorComp / totalDoc : 0,
     alcance: totalExt > 0 ? extSob / totalExt : 0,
+    eficiencia: paresDoc > 0 ? somaInvDist / paresDoc : 0,
     vinculos,
     peso: pesoTot > 0 ? pesoSob / pesoTot : 1,
   }
@@ -289,12 +317,131 @@ export function geraSequenciaCenario(
   return seq
 }
 
+export interface DocenteLigacao {
+  idx: number
+  codigo: string
+  area: string
+  ligacoesEntreAreas: number
+  grauDD: number
+  intermediacao: number
+  valorP: number
+}
+
+function logComb(n: number, k: number): number {
+  if (k < 0 || k > n) return Number.NEGATIVE_INFINITY
+  let s = 0
+  const m = Math.min(k, n - k)
+  for (let i = 1; i <= m; i++) s += Math.log(n - m + i) - Math.log(i)
+  return s
+}
+
+/** P(X >= x) para X ~ Hipergeométrica(M, K, n). */
+function hipergeomCaudaSuperior(x: number, M: number, K: number, n: number): number {
+  if (x <= 0) return 1
+  if (x > Math.min(K, n)) return 0
+  const logTot = logComb(M, n)
+  let p = 0
+  const lim = Math.min(K, n)
+  for (let j = x; j <= lim; j++) {
+    p += Math.exp(logComb(K, j) + logComb(M - K, n - j) - logTot)
+  }
+  return Math.min(1, Math.max(0, p))
+}
+
+/** Identifica docentes que fazem ponte entre áreas (Matemática ↔ Computação) com intermediação e valor-p. */
+export function docentesDeLigacao(r: Rede): DocenteLigacao[] {
+  const N = r.nos.length
+  const docentes: number[] = []
+  const isDoc = new Uint8Array(N)
+  const areaIdx = new Int32Array(N)
+  const contArea = new Map<number, number>()
+  for (let i = 0; i < N; i++) {
+    if (ehDocente(r, i)) {
+      isDoc[i] = 1
+      docentes.push(i)
+      const a = r.nos[i][1]
+      areaIdx[i] = a
+      contArea.set(a, (contArea.get(a) ?? 0) + 1)
+    }
+  }
+  const adj = new Map<number, number[]>()
+  for (const d of docentes) adj.set(d, [])
+  const grauDD = new Int32Array(N)
+  const cross = new Int32Array(N)
+  for (let k = 0; k < r.arestas.length; k++) {
+    const [u, v] = r.arestas[k]
+    if (!isDoc[u] || !isDoc[v]) continue
+    grauDD[u]++
+    grauDD[v]++
+    adj.get(u)!.push(v)
+    adj.get(v)!.push(u)
+    if (areaIdx[u] !== areaIdx[v]) {
+      cross[u]++
+      cross[v]++
+    }
+  }
+  const cb = brandesBetweenness(docentes, adj)
+  const norm = docentes.length > 2 ? ((docentes.length - 1) * (docentes.length - 2)) / 2 : 1
+  const out: DocenteLigacao[] = []
+  for (const d of docentes) {
+    if (cross[d] <= 0) continue
+    const nPropria = contArea.get(areaIdx[d]) ?? 0
+    const nOutra = docentes.length - nPropria
+    const valorP = hipergeomCaudaSuperior(cross[d], docentes.length - 1, nOutra, grauDD[d])
+    out.push({
+      idx: d,
+      codigo: r.nos[d][0],
+      area: r.camadas[areaIdx[d]],
+      ligacoesEntreAreas: cross[d],
+      grauDD: grauDD[d],
+      intermediacao: (cb.get(d) ?? 0) / norm,
+      valorP,
+    })
+  }
+  out.sort((a, b) => b.ligacoesEntreAreas - a.ligacoesEntreAreas || b.intermediacao - a.intermediacao || a.codigo.localeCompare(b.codigo))
+  return out
+}
+
+export interface ImpactoSaida {
+  idx: number
+  codigo: string
+  area: string
+  deltaSd: number
+  deltaAlcance: number
+  deltaEficiencia: number
+  impactoTotal: number
+}
+
+/** Classifica os docentes que mais reduzem S_D, alcance externo e eficiência ao serem afastados individualmente. */
+export function rankingImpactoSaida(r: Rede, w: ArrayLike<number>, limite = 8): ImpactoSaida[] {
+  const base = calculaMetricas(r, w, new Set())
+  const out: ImpactoSaida[] = []
+  for (let i = 0; i < r.nos.length; i++) {
+    if (!ehDocente(r, i)) continue
+    const sem = calculaMetricas(r, w, new Set([i]))
+    const deltaSd = Math.max(0, base.sd - sem.sd)
+    const deltaAlcance = Math.max(0, base.alcance - sem.alcance)
+    const deltaEficiencia = Math.max(0, base.eficiencia - sem.eficiencia)
+    out.push({
+      idx: i,
+      codigo: r.nos[i][0],
+      area: r.camadas[r.nos[i][1]],
+      deltaSd,
+      deltaAlcance,
+      deltaEficiencia,
+      impactoTotal: deltaSd + deltaAlcance,
+    })
+  }
+  out.sort((a, b) => b.impactoTotal - a.impactoTotal || b.deltaEficiencia - a.deltaEficiencia || a.codigo.localeCompare(b.codigo))
+  return out.slice(0, limite)
+}
+
 /** Exporta a série da simulação em formato CSV. */
 export function exportaSimulacaoCSV(serie: readonly MetricasSimulacao[]): string {
-  const linhas = ['passo,docente,S_D,alcance,vinculos,peso']
+  const linhas = ['passo,docente,S_D,alcance,eficiencia,vinculos,peso']
   for (const m of serie) {
     linhas.push(
-      `${m.k},${m.docente ?? ''},${m.sd.toFixed(4)},${m.alcance.toFixed(4)},${m.vinculos},${m.peso.toFixed(4)}`,
+      `${m.k},${m.docente ?? ''},${m.sd.toFixed(4)},${m.alcance.toFixed(4)},${m.eficiencia.toFixed(4)},${m.vinculos},${m.peso.toFixed(4)}`,
     )
   }
   return linhas.join('\n')

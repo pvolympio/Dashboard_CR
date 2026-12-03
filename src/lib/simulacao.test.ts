@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { calculaPesos, PESOS_PADRAO, type Rede } from './rede'
-import { calculaMetricas, exportaSimulacaoCSV, geraSequenciaCenario, serieSimulacao } from './simulacao'
+import {
+  calculaMetricas,
+  docentesDeLigacao,
+  exportaSimulacaoCSV,
+  geraSequenciaCenario,
+  rankingImpactoSaida,
+  serieSimulacao,
+} from './simulacao'
 
 const rede: Rede = JSON.parse(readFileSync('public/rede.json', 'utf-8'))
 const w = calculaPesos(rede, 'M2', PESOS_PADRAO)
@@ -48,8 +55,25 @@ describe('Simulador de afastamento — valores de referência', () => {
     const serie = serieSimulacao(rede, w, [idxD18])
     const csv = exportaSimulacaoCSV(serie)
     const linhas = csv.split('\n')
-    expect(linhas[0]).toBe('passo,docente,S_D,alcance,vinculos,peso')
-    expect(linhas[1]).toBe('0,,0.8542,1.0000,4,1.0000')
+    expect(linhas[0]).toBe('passo,docente,S_D,alcance,eficiencia,vinculos,peso')
+    expect(linhas[1]).toMatch(/^0,,0\.8542,1\.0000,0\.\d{4},4,1\.0000$/)
     expect(linhas[2]).toMatch(/^1,D18,/)
+  })
+
+  it('calcula eficiência entre docentes, docentes de ligação com valor-p e ranking de impacto', () => {
+    const m = calculaMetricas(rede, w, new Set())
+    expect(m.eficiencia).toBeGreaterThan(0.2)
+    expect(m.eficiencia).toBeLessThan(1)
+
+    const pontes = docentesDeLigacao(rede)
+    expect(pontes.map((p) => p.codigo)).toEqual(['D18', 'D41', 'D30', 'D33', 'D42', 'D10'])
+    expect(pontes[0].valorP).toBeGreaterThan(0)
+    expect(pontes[0].valorP).toBeLessThanOrEqual(1)
+
+    const impacto = rankingImpactoSaida(rede, w, 5)
+    expect(impacto.length).toBe(5)
+    for (let i = 1; i < impacto.length; i++) {
+      expect(impacto[i - 1].impactoTotal).toBeGreaterThanOrEqual(impacto[i].impactoTotal)
+    }
   })
 })

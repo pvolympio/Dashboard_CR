@@ -36,6 +36,7 @@ export interface Filtros {
   percentil: number
   pub?: boolean
   form?: boolean
+  banca?: boolean
   proj?: boolean
 }
 
@@ -52,7 +53,7 @@ export const ehDocente = (r: Rede, i: number) => r.camadas[r.nos[i][1]] !== 'Ext
 export interface PerfilDocentes {
   /** 1 quando o docente não tem nenhuma aresta com outro docente na rede completa. */
   semParDocente: Uint8Array
-  /** 1 quando o docente tem zero publicações (artigos, eventos, livros/capítulos) no total. */
+  /** 1 quando o docente tem zero publicações em coautoria na rede (artigos, eventos, livros/capítulos). */
   semPublicacao: Uint8Array
 }
 
@@ -314,14 +315,14 @@ export function filtraRede(
     limiarPeso = ord[idx]
   }
 
-  const filtraTipo = f.pub === false || f.form === false || f.proj === false
+  const filtraTipo = f.pub === false || f.form === false || f.banca === false || f.proj === false
   const tiposAtivos: number[] = []
   if (filtraTipo) {
-    for (const [g, ts] of GRUPOS) {
-      if ((g === 'P' && f.pub !== false) || (g === 'F' && f.form !== false) || (g === 'J' && f.proj !== false)) {
-        for (const t of ts) if (t < r.tipos.length) tiposAtivos.push(t)
-      }
-    }
+    // Publicações: [0, 1, 2]; Formação (orientações/coorientações): [3, 4]; Bancas: [5]; Projetos: [6, 7]
+    if (f.pub !== false) for (const t of [0, 1, 2]) if (t < r.tipos.length) tiposAtivos.push(t)
+    if (f.form !== false) for (const t of [3, 4]) if (t < r.tipos.length) tiposAtivos.push(t)
+    if (f.banca !== false && 5 < r.tipos.length) tiposAtivos.push(5)
+    if (f.proj !== false) for (const t of [6, 7]) if (t < r.tipos.length) tiposAtivos.push(t)
   }
   const arestaTemTipo = (k: number) => {
     if (!filtraTipo) return true
@@ -433,21 +434,27 @@ export function institutoDoNo(r: Rede, i: number, config: ConfigInstituto = CONF
 }
 
 export interface RedeInstitutos {
+  temInstitutosDetalhados: boolean
   nos: { id: string; docentes: number; externos: number; pesoInterno: number }[]
   arestas: { origem: string; destino: string; peso: number; quantidade: number }[]
 }
 
-/** Agrega a rede por instituto (cada instituto como nó agregado com arestas ponderadas). */
+/** Agrega a rede por instituto (ou separa docentes de outros institutos quando `institutos` não foi exportado). */
 export function agregaPorInstituto(
   r: Rede,
   w: ArrayLike<number>,
   config: ConfigInstituto = CONFIG_PADRAO,
 ): RedeInstitutos {
+  const temInstitutosDetalhados = Boolean(r.institutos?.length)
   const mapaNos = new Map<string, { id: string; docentes: number; externos: number; pesoInterno: number }>()
   const instPorNo = new Array<string>(r.nos.length)
 
   for (let i = 0; i < r.nos.length; i++) {
-    const inst = institutoDoNo(r, i, config)
+    let inst = institutoDoNo(r, i, config)
+    if (!temInstitutosDetalhados && !ehDocente(r, i)) {
+      const cat = r.categorias[r.nos[i][2]]
+      inst = cat === 'docente_outro_instituto' ? 'Outros institutos UNIFEI' : 'Demais externos'
+    }
     instPorNo[i] = inst
     let entry = mapaNos.get(inst)
     if (!entry) {
@@ -461,7 +468,8 @@ export function agregaPorInstituto(
   const mapaArestas = new Map<string, { origem: string; destino: string; peso: number; quantidade: number }>()
   for (let k = 0; k < r.arestas.length; k++) {
     const a = r.arestas[k]
-    const ia = instPorNo[a[0]], ib = instPorNo[a[1]]
+    const ia = instPorNo[a[0]],
+      ib = instPorNo[a[1]]
     const wk = w[k]
     if (ia === ib) {
       mapaNos.get(ia)!.pesoInterno += wk
@@ -479,7 +487,8 @@ export function agregaPorInstituto(
   }
 
   return {
-    nos: [...mapaNos.values()].sort((a, b) => b.docentes - a.docentes || a.id.localeCompare(b.id)),
+    temInstitutosDetalhados,
+    nos: [...mapaNos.values()].sort((a, b) => b.docentes - a.docentes || b.externos - a.externos || a.id.localeCompare(b.id)),
     arestas: [...mapaArestas.values()],
   }
 }
@@ -496,6 +505,7 @@ export interface DetalhesNo {
   grau: number
   forca: number
   porTipo: { tipo: string; total: number }[]
+  colaboradoresPorCategoria: { categoria: string; total: number }[]
   vinculos: { idx: number; codigo: string; peso: number; ehDoc: boolean }[]
 }
 
@@ -512,6 +522,7 @@ export function detalhesNo(
   const T = r.tipos.length
   const pubIndices = GRUPOS[0][1].filter((t) => t < T)
   const somaTipos = new Float64Array(T)
+  const contCat = new Map<string, number>()
   const viz: { idx: number; codigo: string; peso: number; ehDoc: boolean }[] = []
   let forca = 0
   let temParDocente = false
@@ -527,12 +538,17 @@ export function detalhesNo(
     const peso = w[k]
     forca += peso
     for (let t = 0; t < T; t++) somaTipos[t] += a[5 + t]
+    const catOutro = r.categorias[r.nos[outro][2]]
+    contCat.set(catOutro, (contCat.get(catOutro) ?? 0) + 1)
     viz.push({ idx: outro, codigo: r.nos[outro][0], peso, ehDoc: ehDocente(r, outro) })
   }
   viz.sort((a, b) => b.peso - a.peso || a.idx - b.idx)
 
   const grupo = ehDoc && com ? (com.particao.get(idx) ?? null) : null
   const comunidade = grupo !== null && com && (com.tamanhos[grupo] ?? 0) > 1 ? grupo : null
+  const colaboradoresPorCategoria = [...contCat.entries()]
+    .map(([categoria, total]) => ({ categoria, total }))
+    .sort((a, b) => b.total - a.total || a.categoria.localeCompare(b.categoria))
 
   return {
     idx,
@@ -546,6 +562,7 @@ export function detalhesNo(
     grau: viz.length,
     forca,
     porTipo: r.tipos.map((tipo, t) => ({ tipo, total: somaTipos[t] })),
+    colaboradoresPorCategoria,
     vinculos: viz.slice(0, 8),
   }
 }

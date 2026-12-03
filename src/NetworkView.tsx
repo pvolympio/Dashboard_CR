@@ -773,7 +773,7 @@ export function NetworkView({
           {(hoverInfo.semParDocente || hoverInfo.semPublicacao) && (
             <div className="tip-tags">
               {hoverInfo.semParDocente && <span className="status-tag status-sem-par">Sem colab. D–D</span>}
-              {hoverInfo.semPublicacao && <span className="status-tag status-sem-pub">Sem publicações</span>}
+              {hoverInfo.semPublicacao && <span className="status-tag status-sem-pub">Sem pub. em coautoria</span>}
             </div>
           )}
           <div className="tip-meta">
