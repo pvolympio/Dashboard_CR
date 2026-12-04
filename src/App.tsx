@@ -782,25 +782,25 @@ export default function App() {
             </div>
           )}
           <div className="groups" style={{ marginTop: 8 }}>
-            {redeInst.nos.map(no => (
+            {redeInst.nos.map((no, idx) => (
               <button
                 key={no.id}
                 type="button"
                 className="row-btn"
-                onClick={() => setVisao(no.id === 'IMC' || no.docentes > 0 ? 'docentes' : 'completa')}
+                onClick={() => setVisao(no.id === config.instituto ? 'docentes' : 'completa')}
               >
                 <i
                   style={{
                     background:
                       no.id === 'Demais externos' || no.id === 'Externo'
                         ? AREA_CORES.Externo
-                        : no.id === 'Outros institutos UNIFEI'
-                          ? CATEGORIA_CORES.docente_outro_instituto
-                          : PALETA[0],
+                        : no.id === config.instituto
+                          ? PALETA[0]
+                          : PALETA[(idx % (PALETA.length - 1)) + 1],
                   }}
                 />
                 <span>{no.id}</span>
-                <b>{no.docentes > 0 ? `${no.docentes} doc.` : `${no.externos} ext.`}</b>
+                <b>{no.docentes > 0 ? `${fmtInt(no.docentes)} doc.` : `${fmtInt(no.externos)} ext.`}</b>
               </button>
             ))}
           </div>

@@ -122,12 +122,12 @@ describe('Louvain', () => {
   it('agrega a rede por instituto usando configuração genérica', () => {
     expect(institutoDoNo(rede, 0, CONFIG_PADRAO)).toBe('IMC')
     const ag = agregaPorInstituto(rede, calculaM2(rede, PESOS_PADRAO), CONFIG_PADRAO)
-    expect(ag.temInstitutosDetalhados).toBe(false)
-    expect(ag.nos.map((n) => n.id)).toEqual(['IMC', 'Demais externos', 'Outros institutos UNIFEI'])
+    expect(ag.temInstitutosDetalhados).toBe(true)
+    expect(ag.nos.map((n) => n.id)).toEqual(['IMC', 'IESTI', 'IFQ', 'IEPG', 'IRN', 'IEM', 'Externo'])
     expect(ag.nos[0].docentes).toBe(48)
-    expect(ag.nos[1].externos).toBe(1989)
-    expect(ag.nos[2].externos).toBe(76)
-    expect(ag.arestas.length).toBeGreaterThanOrEqual(2)
+    expect(ag.nos.slice(1, 6).reduce((s, n) => s + n.docentes, 0)).toBe(76)
+    expect(ag.nos[6].externos).toBe(1989)
+    expect(ag.arestas.length).toBeGreaterThanOrEqual(6)
     expect(ag.arestas[0].quantidade).toBeGreaterThan(0)
   })
 

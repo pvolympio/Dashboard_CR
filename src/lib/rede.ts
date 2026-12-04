@@ -571,7 +571,7 @@ export function agregaPorInstituto(
       entry = { id: inst, docentes: 0, externos: 0, pesoInterno: 0 }
       mapaNos.set(inst, entry)
     }
-    if (ehDocente(r, i)) entry.docentes++
+    if (ehDocente(r, i) || r.categorias[r.nos[i][2]] === 'docente_outro_instituto') entry.docentes++
     else entry.externos++
   }
 
@@ -598,8 +598,10 @@ export function agregaPorInstituto(
 
   return {
     temInstitutosDetalhados,
-    nos: [...mapaNos.values()].sort((a, b) => b.docentes - a.docentes || b.externos - a.externos || a.id.localeCompare(b.id)),
-    arestas: [...mapaArestas.values()],
+    nos: [...mapaNos.values()].sort(
+      (a, b) => b.docentes - a.docentes || b.externos - a.externos || a.id.localeCompare(b.id),
+    ),
+    arestas: [...mapaArestas.values()].sort((a, b) => b.quantidade - a.quantidade || b.peso - a.peso),
   }
 }
 

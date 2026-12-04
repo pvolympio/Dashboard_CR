@@ -1,0 +1,86 @@
+[
+  {
+    "codigo": "D42",
+    "area": "Computação",
+    "intermediacao": 0.2225,
+    "valorP": 0.0069
+  },
+  {
+    "codigo": "D18",
+    "area": "Matemática",
+    "intermediacao": 0.2141,
+    "valorP": 0.0069
+  },
+  {
+    "codigo": "D41",
+    "area": "Computação",
+    "intermediacao": 0.1246,
+    "valorP": 0.0069
+  },
+  {
+    "codigo": "D30",
+    "area": "Matemática",
+    "intermediacao": 0.0673,
+    "valorP": 0.0069
+  },
+  {
+    "codigo": "D15",
+    "area": "Matemática",
+    "intermediacao": 0.0648,
+    "valorP": 0.0069
+  },
+  {
+    "codigo": "D16",
+    "area": "Matemática",
+    "intermediacao": 0.0542,
+    "valorP": 0.0069
+  },
+  {
+    "codigo": "D33",
+    "area": "Computação",
+    "intermediacao": 0.0456,
+    "valorP": 0.0069
+  },
+  {
+    "codigo": "D04",
+    "area": "Matemática",
+    "intermediacao": 0.0832,
+    "valorP": 0.0074
+  },
+  {
+    "codigo": "D23",
+    "area": "Matemática",
+    "intermediacao": 0.0307,
+    "valorP": 0.0074
+  },
+  {
+    "codigo": "D13",
+    "area": "Matemática",
+    "intermediacao": 0.0244,
+    "valorP": 0.0074
+  },
+  {
+    "codigo": "D25",
+    "area": "Matemática",
+    "intermediacao": 0.0039,
+    "valorP": 0.0074
+  },
+  {
+    "codigo": "D21",
+    "area": "Matemática",
+    "intermediacao": 0.0032,
+    "valorP": 0.0074
+  },
+  {
+    "codigo": "D05",
+    "area": "Matemática",
+    "intermediacao": 0.0028,
+    "valorP": 0.0074
+  },
+  {
+    "codigo": "D27",
+    "area": "Matemática",
+    "intermediacao": 0.0039,
+    "valorP": 0.0103
+  }
+]

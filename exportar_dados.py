@@ -24,8 +24,10 @@ def exportar(instituto: str, entrada: Path, saida: Path) -> None:
     cat = sorted(n.categoria.astype(str).unique())
     if "instituto" in n.columns:
         inst_col = [
-            str(v).strip() if pd.notna(v) and str(v).strip() != "" else (instituto if c != "Externo" else "Externo")
-            for v, c in zip(n["instituto"], n["camada"])
+            str(v).strip()
+            if pd.notna(v) and str(v).strip() != "" and (c != "Externo" or str(cat_v) == "docente_outro_instituto")
+            else (instituto if c != "Externo" else "Externo")
+            for v, c, cat_v in zip(n["instituto"], n["camada"], n["categoria"])
         ]
     else:
         inst_col = [instituto if c != "Externo" else "Externo" for c in n.camada]

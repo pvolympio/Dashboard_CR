@@ -12,6 +12,7 @@ vi.mock('./NetworkView', () => ({
 
 const redeJson = JSON.parse(readFileSync('public/rede.json', 'utf-8'))
 const refJson = JSON.parse(readFileSync('public/referencia_aleatoria.json', 'utf-8'))
+const ligacaoJson = JSON.parse(readFileSync('public/docentes_ligacao.json', 'utf-8'))
 
 beforeEach(() => {
   useStore.setState({
@@ -36,7 +37,7 @@ beforeEach(() => {
     'fetch',
     vi.fn((url: string) => {
       const u = String(url)
-      if (u.includes('docentes_ligacao')) return Promise.resolve({ ok: false, json: () => Promise.resolve(null) })
+      if (u.includes('docentes_ligacao')) return Promise.resolve({ ok: true, json: () => Promise.resolve(ligacaoJson) })
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve(u.includes('referencia') ? refJson : redeJson),
@@ -85,6 +86,7 @@ describe('App (React Testing Library)', () => {
     expect(screen.getByText('Vínculos entre áreas')).toBeInTheDocument()
     expect(screen.getByText('Todas as 4 ligações entre áreas são bancas.')).toBeInTheDocument()
     expect(screen.getByText('Docentes de ligação (artigo)')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText('p=0,007').length).toBeGreaterThan(0))
 
     const input = screen.getByLabelText(/Buscar nó/i)
     fireEvent.change(input, { target: { value: 'D36' } })
