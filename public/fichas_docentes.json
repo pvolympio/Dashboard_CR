@@ -1,0 +1,242 @@
+{
+  "D01": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 8,
+    "publicacoesPorAno": 1.33
+  },
+  "D02": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 21,
+    "publicacoesPorAno": 3.5
+  },
+  "D03": {
+    "anosExposicao": 1,
+    "publicacoesPeriodo": 4,
+    "publicacoesPorAno": 4.0
+  },
+  "D04": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 28,
+    "publicacoesPorAno": 4.67
+  },
+  "D05": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 5,
+    "publicacoesPorAno": 0.83
+  },
+  "D06": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 17,
+    "publicacoesPorAno": 2.83
+  },
+  "D07": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 26,
+    "publicacoesPorAno": 4.33
+  },
+  "D08": {
+    "anosExposicao": 3,
+    "publicacoesPeriodo": 9,
+    "publicacoesPorAno": 3.0
+  },
+  "D09": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 4,
+    "publicacoesPorAno": 0.67
+  },
+  "D10": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 52,
+    "publicacoesPorAno": 8.67
+  },
+  "D11": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 8,
+    "publicacoesPorAno": 1.33
+  },
+  "D12": {
+    "anosExposicao": 2,
+    "publicacoesPeriodo": 4,
+    "publicacoesPorAno": 2.0
+  },
+  "D13": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 8,
+    "publicacoesPorAno": 1.33
+  },
+  "D14": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 15,
+    "publicacoesPorAno": 2.5
+  },
+  "D15": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 9,
+    "publicacoesPorAno": 1.5
+  },
+  "D16": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 17,
+    "publicacoesPorAno": 2.83
+  },
+  "D17": {
+    "anosExposicao": 4,
+    "publicacoesPeriodo": 10,
+    "publicacoesPorAno": 2.5
+  },
+  "D18": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 22,
+    "publicacoesPorAno": 3.67
+  },
+  "D19": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 2,
+    "publicacoesPorAno": 0.33
+  },
+  "D20": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 1,
+    "publicacoesPorAno": 0.17
+  },
+  "D21": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 5,
+    "publicacoesPorAno": 0.83
+  },
+  "D22": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 2,
+    "publicacoesPorAno": 0.33
+  },
+  "D23": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 10,
+    "publicacoesPorAno": 1.67
+  },
+  "D24": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 9,
+    "publicacoesPorAno": 1.5
+  },
+  "D25": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 5,
+    "publicacoesPorAno": 0.83
+  },
+  "D26": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 2,
+    "publicacoesPorAno": 0.33
+  },
+  "D27": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 1,
+    "publicacoesPorAno": 0.17
+  },
+  "D28": {
+    "anosExposicao": 4,
+    "publicacoesPeriodo": 5,
+    "publicacoesPorAno": 1.25
+  },
+  "D29": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 9,
+    "publicacoesPorAno": 1.5
+  },
+  "D30": {
+    "anosExposicao": null,
+    "publicacoesPeriodo": null,
+    "publicacoesPorAno": null
+  },
+  "D31": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 2,
+    "publicacoesPorAno": 0.33
+  },
+  "D32": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 25,
+    "publicacoesPorAno": 4.17
+  },
+  "D33": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 1,
+    "publicacoesPorAno": 0.17
+  },
+  "D34": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 40,
+    "publicacoesPorAno": 6.67
+  },
+  "D35": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 21,
+    "publicacoesPorAno": 3.5
+  },
+  "D36": {
+    "anosExposicao": 1,
+    "publicacoesPeriodo": 21,
+    "publicacoesPorAno": 21.0
+  },
+  "D37": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 17,
+    "publicacoesPorAno": 2.83
+  },
+  "D38": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 26,
+    "publicacoesPorAno": 4.33
+  },
+  "D39": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 4,
+    "publicacoesPorAno": 0.67
+  },
+  "D40": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 11,
+    "publicacoesPorAno": 1.83
+  },
+  "D41": {
+    "anosExposicao": 4,
+    "publicacoesPeriodo": 13,
+    "publicacoesPorAno": 3.25
+  },
+  "D42": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 18,
+    "publicacoesPorAno": 3.0
+  },
+  "D43": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 34,
+    "publicacoesPorAno": 5.67
+  },
+  "D44": {
+    "anosExposicao": 0,
+    "publicacoesPeriodo": 1,
+    "publicacoesPorAno": null
+  },
+  "D45": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 15,
+    "publicacoesPorAno": 2.5
+  },
+  "D46": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 1,
+    "publicacoesPorAno": 0.17
+  },
+  "D47": {
+    "anosExposicao": 6,
+    "publicacoesPeriodo": 3,
+    "publicacoesPorAno": 0.5
+  },
+  "D48": {
+    "anosExposicao": 1,
+    "publicacoesPeriodo": 6,
+    "publicacoesPorAno": 6.0
+  }
+}

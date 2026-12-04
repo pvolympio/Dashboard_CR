@@ -13,6 +13,7 @@ vi.mock('./NetworkView', () => ({
 const redeJson = JSON.parse(readFileSync('public/rede.json', 'utf-8'))
 const refJson = JSON.parse(readFileSync('public/referencia_aleatoria.json', 'utf-8'))
 const ligacaoJson = JSON.parse(readFileSync('public/docentes_ligacao.json', 'utf-8'))
+const fichasJson = JSON.parse(readFileSync('public/fichas_docentes.json', 'utf-8'))
 
 beforeEach(() => {
   useStore.setState({
@@ -38,6 +39,7 @@ beforeEach(() => {
     vi.fn((url: string) => {
       const u = String(url)
       if (u.includes('docentes_ligacao')) return Promise.resolve({ ok: true, json: () => Promise.resolve(ligacaoJson) })
+      if (u.includes('fichas_docentes')) return Promise.resolve({ ok: true, json: () => Promise.resolve(fichasJson) })
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve(u.includes('referencia') ? refJson : redeJson),
@@ -99,6 +101,7 @@ describe('App (React Testing Library)', () => {
     fireEvent.submit(input.closest('form')!)
     await waitFor(() => expect(screen.getByRole('region', { name: 'Detalhes de D26' })).toBeInTheDocument())
     expect(screen.getAllByText('Sem publicação em coautoria na rede').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('Publicações no período')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /Sem trabalho com outro docente/i }))
     expect(useStore.getState().destaquePerfil).toBe('semPar')

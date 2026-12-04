@@ -32,6 +32,12 @@ import { useLouvain } from './lib/useLouvain'
 import { parseHash, serializaHash } from './lib/urlState'
 import { useStore } from './store'
 
+interface FichaDocente {
+  publicacoesPeriodo: number | null
+  anosExposicao: number | null
+  publicacoesPorAno: number | null
+}
+
 const NOMES_PESO = { P: 'Publicação', F: 'Formação', J: 'Projeto' } as const
 const fmtInt = (n: number) => n.toLocaleString('pt-BR')
 const fmtDec = (n: number, d = 2) => n.toFixed(d).replace('.', ',')
@@ -41,6 +47,7 @@ export default function App() {
   const [config, setConfig] = useState<ConfigInstituto>(CONFIG_PADRAO)
   const [refAleat, setRefAleat] = useState<ReferenciaAleatoria | null>(null)
   const [ligacaoArtigo, setLigacaoArtigo] = useState<DocenteLigacaoArtigo[] | null>(null)
+  const [fichasDocentes, setFichasDocentes] = useState<Record<string, FichaDocente>>({})
   const [erro, setErro] = useState('')
   const [busca, setBusca] = useState('')
   const [buscaErro, setBuscaErro] = useState('')
@@ -116,6 +123,12 @@ export default function App() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (Array.isArray(d)) setLigacaoArtigo(d)
+      })
+      .catch(() => {})
+    fetch(`${import.meta.env.BASE_URL}fichas_docentes.json`, { signal: ac.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && typeof d === 'object') setFichasDocentes(d)
       })
       .catch(() => {})
     return () => ac.abort()
@@ -859,6 +872,26 @@ export default function App() {
               </div>
             )}
           </div>
+          {det.ehDoc && fichasDocentes[det.codigo]?.publicacoesPeriodo !== null && fichasDocentes[det.codigo]?.publicacoesPeriodo !== undefined && (
+            <div className="insp-sec" style={{ marginTop: 6 }}>
+              <div className="kick">Produção individual (2020–2025)</div>
+              <ul className="tipo-list">
+                <li>
+                  <span>Publicações no período</span>
+                  <b>{fmtInt(fichasDocentes[det.codigo].publicacoesPeriodo!)}</b>
+                </li>
+                {fichasDocentes[det.codigo].publicacoesPorAno !== null && (
+                  <li>
+                    <span>
+                      Média anual ({fichasDocentes[det.codigo].anosExposicao ?? 6}{' '}
+                      {fichasDocentes[det.codigo].anosExposicao === 1 ? 'ano' : 'anos'})
+                    </span>
+                    <b>{fmtDec(fichasDocentes[det.codigo].publicacoesPorAno!, 2)}/ano</b>
+                  </li>
+                )}
+              </ul>
+            </div>
+          )}
           {det.ehDoc && (
             <button
               type="button"
