@@ -390,6 +390,116 @@ export function filtraRede(
   }
 }
 
+export interface RedeCalculo {
+  rede: Rede
+  w: Float64Array
+  filtrada: boolean
+}
+
+/**
+ * Constrói a rede filtrada para cálculos (Louvain, vínculos entre áreas e simulador),
+ * preservando os índices originais de `r.nos` para manter seleção e afastamentos consistentes.
+ */
+export function redeParaCalculo(r: Rede, w: Float64Array, f: Filtros): RedeCalculo {
+  const temFiltro =
+    !f.mat ||
+    !f.comp ||
+    !f.ext ||
+    f.percentil > 0 ||
+    f.pub === false ||
+    f.form === false ||
+    f.banca === false ||
+    f.proj === false
+  if (!temFiltro) return { rede: r, w, filtrada: false }
+
+  const res = filtraRede(r, w, f)
+  const arestas: number[][] = []
+  const wList: number[] = []
+  for (let k = 0; k < r.arestas.length; k++) {
+    if (!res.arestasVisiveis[k]) continue
+    arestas.push(r.arestas[k])
+    wList.push(w[k])
+  }
+  return {
+    rede: { ...r, arestas },
+    w: Float64Array.from(wList),
+    filtrada: true,
+  }
+}
+
+export interface VinculoEntreAreasDocente {
+  idx: number
+  codigo: string
+  area: string
+  ligacoesEntreAreas: number
+  apenasBancas: boolean
+  parceiros: string[]
+}
+
+export interface ResumoVinculosEntreAreas {
+  totalArestas: number
+  totalApenasBancas: number
+  docentes: VinculoEntreAreasDocente[]
+}
+
+/** Lista docentes com vínculos diretos entre áreas distintas (Matemática ↔ Computação) na rede fornecida. */
+export function vinculosEntreAreas(r: Rede): ResumoVinculosEntreAreas {
+  const N = r.nos.length
+  const isDoc = new Uint8Array(N)
+  for (let i = 0; i < N; i++) {
+    if (ehDocente(r, i)) isDoc[i] = 1
+  }
+  const mapa = new Map<number, { parceiros: string[]; apenasBancas: boolean }>()
+  let totalArestas = 0
+  let totalApenasBancas = 0
+  const idxBanca = r.tipos.indexOf('n_banca')
+
+  for (let k = 0; k < r.arestas.length; k++) {
+    const a = r.arestas[k]
+    const u = a[0],
+      v = a[1]
+    if (!isDoc[u] || !isDoc[v]) continue
+    if (r.nos[u][1] === r.nos[v][1]) continue
+    totalArestas++
+
+    let temOutroTipo = false
+    for (let t = 0; t < r.tipos.length; t++) {
+      if (t !== idxBanca && (a[5 + t] ?? 0) > 0) {
+        temOutroTipo = true
+        break
+      }
+    }
+    const soBanca = idxBanca >= 0 && (a[5 + idxBanca] ?? 0) > 0 && !temOutroTipo
+    if (soBanca) totalApenasBancas++
+
+    for (const [d, outro] of [
+      [u, v],
+      [v, u],
+    ] as const) {
+      let entry = mapa.get(d)
+      if (!entry) {
+        entry = { parceiros: [], apenasBancas: true }
+        mapa.set(d, entry)
+      }
+      entry.parceiros.push(r.nos[outro][0])
+      if (!soBanca) entry.apenasBancas = false
+    }
+  }
+
+  const docentes: VinculoEntreAreasDocente[] = [...mapa.entries()]
+    .map(([idx, info]) => ({
+      idx,
+      codigo: r.nos[idx][0],
+      area: r.camadas[r.nos[idx][1]],
+      ligacoesEntreAreas: info.parceiros.length,
+      apenasBancas: info.apenasBancas,
+      parceiros: info.parceiros.sort(),
+    }))
+    .sort((a, b) => b.ligacoesEntreAreas - a.ligacoesEntreAreas || a.codigo.localeCompare(b.codigo))
+
+  return { totalArestas, totalApenasBancas, docentes }
+}
+
 /** Calcula posições radiais para a visão egocêntrica centrada no nó `sel`. */
 export function layoutEgocentrico(r: Rede, nosVisiveis: Uint8Array, sel: number): Map<number, [number, number]> {
   const pos = new Map<number, [number, number]>()

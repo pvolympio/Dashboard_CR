@@ -34,12 +34,14 @@ beforeEach(() => {
   window.location.hash = ''
   vi.stubGlobal(
     'fetch',
-    vi.fn((url: string) =>
-      Promise.resolve({
+    vi.fn((url: string) => {
+      const u = String(url)
+      if (u.includes('docentes_ligacao')) return Promise.resolve({ ok: false, json: () => Promise.resolve(null) })
+      return Promise.resolve({
         ok: true,
-        json: () => Promise.resolve(String(url).includes('referencia') ? refJson : redeJson),
-      }),
-    ),
+        json: () => Promise.resolve(u.includes('referencia') ? refJson : redeJson),
+      })
+    }),
   )
 })
 
@@ -80,7 +82,9 @@ describe('App (React Testing Library)', () => {
     render(<App />)
     await waitFor(() => expect(screen.getAllByText('Sem trabalho com outro docente').length).toBeGreaterThan(0))
     expect(screen.getAllByText('Sem publicação em coautoria na rede').length).toBeGreaterThan(0)
-    expect(screen.getByText('Docentes de ligação (Mat ↔ Comp)')).toBeInTheDocument()
+    expect(screen.getByText('Vínculos entre áreas')).toBeInTheDocument()
+    expect(screen.getByText('Todas as 4 ligações entre áreas são bancas.')).toBeInTheDocument()
+    expect(screen.getByText('Docentes de ligação (artigo)')).toBeInTheDocument()
 
     const input = screen.getByLabelText(/Buscar nó/i)
     fireEvent.change(input, { target: { value: 'D36' } })

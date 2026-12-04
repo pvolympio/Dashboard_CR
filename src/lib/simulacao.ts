@@ -39,14 +39,11 @@ export function calculaMetricas(
   const isDoc = new Uint8Array(N)
   const isMat = new Uint8Array(N)
   const isComp = new Uint8Array(N)
-  let totalDoc = 0,
-    totalExt = 0
+  let totalDoc = 0
 
   for (let i = 0; i < N; i++) {
     const cam = r.camadas[r.nos[i][1]]
-    if (cam === 'Externo') {
-      totalExt++
-    } else {
+    if (cam !== 'Externo') {
       isDoc[i] = 1
       totalDoc++
       if (cam === 'Matemática') isMat[i] = 1
@@ -55,6 +52,7 @@ export function calculaMetricas(
   }
 
   const adjDoc: number[][] = Array.from({ length: N }, () => [])
+  const extPresente = new Uint8Array(N)
   const extAtivo = new Uint8Array(N)
   let vinculos = 0,
     pesoSob = 0,
@@ -66,6 +64,8 @@ export function calculaMetricas(
       v = a[1],
       wk = w[k]
     pesoTot += wk
+    if (isDoc[u] && !isDoc[v]) extPresente[v] = 1
+    else if (!isDoc[u] && isDoc[v]) extPresente[u] = 1
     if (afastados.has(u) || afastados.has(v)) continue
     pesoSob += wk
 
@@ -80,8 +80,14 @@ export function calculaMetricas(
     }
   }
 
-  let extSob = 0
-  for (let i = 0; i < N; i++) if (!isDoc[i] && extAtivo[i]) extSob++
+  let totalExt = 0,
+    extSob = 0
+  for (let i = 0; i < N; i++) {
+    if (!isDoc[i]) {
+      if (extPresente[i]) totalExt++
+      if (extAtivo[i]) extSob++
+    }
+  }
 
   // Maior componente conexa entre docentes sobreviventes
   const vis = new Uint8Array(N)
@@ -317,122 +323,68 @@ export function geraSequenciaCenario(
   return seq
 }
 
-export interface DocenteLigacao {
-  idx: number
+export interface DocenteLigacaoArtigo {
   codigo: string
-  area: string
-  ligacoesEntreAreas: number
-  grauDD: number
-  intermediacao: number
   valorP: number
-}
-
-function logComb(n: number, k: number): number {
-  if (k < 0 || k > n) return Number.NEGATIVE_INFINITY
-  let s = 0
-  const m = Math.min(k, n - k)
-  for (let i = 1; i <= m; i++) s += Math.log(n - m + i) - Math.log(i)
-  return s
-}
-
-/** P(X >= x) para X ~ Hipergeométrica(M, K, n). */
-function hipergeomCaudaSuperior(x: number, M: number, K: number, n: number): number {
-  if (x <= 0) return 1
-  if (x > Math.min(K, n)) return 0
-  const logTot = logComb(M, n)
-  let p = 0
-  const lim = Math.min(K, n)
-  for (let j = x; j <= lim; j++) {
-    p += Math.exp(logComb(K, j) + logComb(M - K, n - j) - logTot)
-  }
-  return Math.min(1, Math.max(0, p))
-}
-
-/** Identifica docentes que fazem ponte entre áreas (Matemática ↔ Computação) com intermediação e valor-p. */
-export function docentesDeLigacao(r: Rede): DocenteLigacao[] {
-  const N = r.nos.length
-  const docentes: number[] = []
-  const isDoc = new Uint8Array(N)
-  const areaIdx = new Int32Array(N)
-  const contArea = new Map<number, number>()
-  for (let i = 0; i < N; i++) {
-    if (ehDocente(r, i)) {
-      isDoc[i] = 1
-      docentes.push(i)
-      const a = r.nos[i][1]
-      areaIdx[i] = a
-      contArea.set(a, (contArea.get(a) ?? 0) + 1)
-    }
-  }
-  const adj = new Map<number, number[]>()
-  for (const d of docentes) adj.set(d, [])
-  const grauDD = new Int32Array(N)
-  const cross = new Int32Array(N)
-  for (let k = 0; k < r.arestas.length; k++) {
-    const [u, v] = r.arestas[k]
-    if (!isDoc[u] || !isDoc[v]) continue
-    grauDD[u]++
-    grauDD[v]++
-    adj.get(u)!.push(v)
-    adj.get(v)!.push(u)
-    if (areaIdx[u] !== areaIdx[v]) {
-      cross[u]++
-      cross[v]++
-    }
-  }
-  const cb = brandesBetweenness(docentes, adj)
-  const norm = docentes.length > 2 ? ((docentes.length - 1) * (docentes.length - 2)) / 2 : 1
-  const out: DocenteLigacao[] = []
-  for (const d of docentes) {
-    if (cross[d] <= 0) continue
-    const nPropria = contArea.get(areaIdx[d]) ?? 0
-    const nOutra = docentes.length - nPropria
-    const valorP = hipergeomCaudaSuperior(cross[d], docentes.length - 1, nOutra, grauDD[d])
-    out.push({
-      idx: d,
-      codigo: r.nos[d][0],
-      area: r.camadas[areaIdx[d]],
-      ligacoesEntreAreas: cross[d],
-      grauDD: grauDD[d],
-      intermediacao: (cb.get(d) ?? 0) / norm,
-      valorP,
-    })
-  }
-  out.sort((a, b) => b.ligacoesEntreAreas - a.ligacoesEntreAreas || b.intermediacao - a.intermediacao || a.codigo.localeCompare(b.codigo))
-  return out
+  intermediacao?: number
+  area?: string
 }
 
 export interface ImpactoSaida {
   idx: number
   codigo: string
   area: string
-  deltaSd: number
+  externosExclusivos: number
   deltaAlcance: number
-  deltaEficiencia: number
-  impactoTotal: number
+  quedaRelativaEficiencia: number
+  deltaSd: number
 }
 
-/** Classifica os docentes que mais reduzem S_D, alcance externo e eficiência ao serem afastados individualmente. */
+/** Classifica os docentes que mais pesam ao sair individualmente (externos exclusivos perdidos e queda relativa da eficiência). */
 export function rankingImpactoSaida(r: Rede, w: ArrayLike<number>, limite = 8): ImpactoSaida[] {
+  const N = r.nos.length
+  const isDoc = new Uint8Array(N)
+  for (let i = 0; i < N; i++) if (ehDocente(r, i)) isDoc[i] = 1
+
+  // Conta externos exclusivos por docente na rede ativa
+  const extDono = new Int32Array(N).fill(-1)
+  for (let k = 0; k < r.arestas.length; k++) {
+    const [u, v] = r.arestas[k]
+    if (isDoc[u] === isDoc[v]) continue
+    const doc = isDoc[u] ? u : v
+    const ext = isDoc[u] ? v : u
+    if (extDono[ext] === -1) extDono[ext] = doc
+    else if (extDono[ext] !== doc) extDono[ext] = -2
+  }
+  const exclusivos = new Int32Array(N)
+  for (let i = 0; i < N; i++) {
+    if (!isDoc[i] && extDono[i] >= 0) exclusivos[extDono[i]]++
+  }
+
   const base = calculaMetricas(r, w, new Set())
   const out: ImpactoSaida[] = []
-  for (let i = 0; i < r.nos.length; i++) {
-    if (!ehDocente(r, i)) continue
+  for (let i = 0; i < N; i++) {
+    if (!isDoc[i]) continue
     const sem = calculaMetricas(r, w, new Set([i]))
     const deltaSd = Math.max(0, base.sd - sem.sd)
     const deltaAlcance = Math.max(0, base.alcance - sem.alcance)
-    const deltaEficiencia = Math.max(0, base.eficiencia - sem.eficiencia)
+    const quedaRelativaEficiencia = base.eficiencia > 0 ? Math.max(0, (base.eficiencia - sem.eficiencia) / base.eficiencia) : 0
     out.push({
       idx: i,
       codigo: r.nos[i][0],
       area: r.camadas[r.nos[i][1]],
-      deltaSd,
+      externosExclusivos: exclusivos[i],
       deltaAlcance,
-      deltaEficiencia,
-      impactoTotal: deltaSd + deltaAlcance,
+      quedaRelativaEficiencia,
+      deltaSd,
     })
   }
-  out.sort((a, b) => b.impactoTotal - a.impactoTotal || b.deltaEficiencia - a.deltaEficiencia || a.codigo.localeCompare(b.codigo))
+  out.sort(
+    (a, b) =>
+      b.externosExclusivos - a.externosExclusivos ||
+      b.quedaRelativaEficiencia - a.quedaRelativaEficiencia ||
+      a.codigo.localeCompare(b.codigo),
+  )
   return out.slice(0, limite)
 }
 

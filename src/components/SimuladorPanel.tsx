@@ -123,11 +123,13 @@ export function SimuladorPanel({
   rede,
   w,
   refAleat,
+  filtrada = false,
   mobOpen = false,
 }: {
   rede: Rede
   w: Float64Array
   refAleat: ReferenciaAleatoria | null
+  filtrada?: boolean
   mobOpen?: boolean
 }) {
   const {
@@ -203,8 +205,10 @@ export function SimuladorPanel({
 
   const serie = useMemo(() => serieSimulacao(rede, w, afastados), [rede, w, afastados])
   const impactoSaida = useMemo(() => rankingImpactoSaida(rede, w, 6), [rede, w])
+  const baseEf = serie[0]?.eficiencia ?? 0
   const atual = serie[serie.length - 1]
   const k = atual.k
+  const quedaRelEf = baseEf > 0 ? Math.max(0, ((baseEf - atual.eficiencia) / baseEf) * 100) : 0
   const medSd = refAleat?.sd.p50[k]
   const medAlc = refAleat?.alcance.p50[k]
 
@@ -221,7 +225,9 @@ export function SimuladorPanel({
     >
       <div className="sim-bar">
         <button type="button" className="sim-toggle" aria-expanded={simAberto} onClick={() => toggleSim()}>
-          <span className="kick">Simulador de afastamento</span>
+          <span className="kick">
+            Simulador de afastamento {filtrada && <span className="muted-tag">· filtros ativos</span>}
+          </span>
           {afastados.length > 0 && (
             <span className="badge">
               {afastados.length} afastado{afastados.length > 1 ? 's' : ''}
@@ -285,6 +291,7 @@ export function SimuladorPanel({
               <div className="met">
                 <small>Eficiência D–D</small>
                 <b>{fmt4(atual.eficiencia)}</b>
+                {k > 0 && <span className="med-ref">−{quedaRelEf.toFixed(1).replace('.', ',')}% rel.</span>}
               </div>
               <div className="met">
                 <small>Vínculos entre áreas</small>
@@ -301,15 +308,17 @@ export function SimuladorPanel({
               <div className="chips">
                 {impactoSaida.map((item) => {
                   const jaAfastado = afastados.includes(item.idx)
+                  const efPct = (item.quedaRelativaEficiencia * 100).toFixed(1).replace('.', ',')
+                  const alcPct = (item.deltaAlcance * 100).toFixed(2).replace('.', ',')
                   return (
                     <button
                       key={item.idx}
                       type="button"
                       className={`chip-doc ${jaAfastado ? 'on' : ''}`}
-                      title={`${item.codigo} (${item.area}) · −S_D ${fmt3(item.deltaSd)}, −Alc. ${fmt3(item.deltaAlcance)}, −Ef. ${fmt3(item.deltaEficiencia)}`}
+                      title={`${item.codigo} (${item.area}) · −${item.externosExclusivos} externos exclusivos (−${alcPct}% alcance) · −${efPct}% eficiência relativa`}
                       onClick={() => (jaAfastado ? reintegraDocente(item.idx) : afastaDocente(item.idx))}
                     >
-                      {item.codigo} <span className="muted-tag">−{fmt3(item.impactoTotal)}</span>
+                      {item.codigo} <span className="muted-tag">−{item.externosExclusivos} ext.</span>
                     </button>
                   )
                 })}

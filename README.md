@@ -24,6 +24,7 @@ npm run build      # typecheck + build estático em dist/
    ```
    O script calcula o layout `spring_layout`, preserva apenas os rótulos pseudonimizados (`D01`–`D48` e `X00001`–`X02065`), as métricas `M1`, `M2` e `M3`, e as 8 contagens por tipo de cooperação. Há uma asserção explícita para impedir vazamento de identificadores numéricos longos (id Lattes).
 2. **`public/referencia_aleatoria.json`**: gerado a partir das 1.000 simulações aleatórias em `resultados/at4/curvas.npz` (`arr_SD`, `arr_cob`), armazenando os percentis 2,5, 50 e 97,5 para os 49 pontos (`k = 0..48`).
+3. **`public/docentes_ligacao.json`** *(opcional)*: lista JSON com os 15 docentes de ligação e seus valores-p corrigidos do artigo (`[{"codigo": "D41", "valorP": 0.005}, ...]`). Quando presente, o painel exibe a seção **Docentes de ligação (artigo)** com esses valores exatos.
 
 ## Privacidade, LGPD e limites de interpretação
 

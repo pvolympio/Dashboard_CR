@@ -9,6 +9,8 @@ import {
   exportaComunidadesCSV,
   filtraRede,
   perfilDocentes,
+  redeParaCalculo,
+  vinculosEntreAreas,
   type ConfigInstituto,
   type ModeloPeso,
   type ModoCor,
@@ -25,7 +27,7 @@ import {
   PALETA,
   TIPO_NOMES,
 } from './lib/rotulos'
-import { docentesDeLigacao, type ReferenciaAleatoria } from './lib/simulacao'
+import type { DocenteLigacaoArtigo, ReferenciaAleatoria } from './lib/simulacao'
 import { useLouvain } from './lib/useLouvain'
 import { parseHash, serializaHash } from './lib/urlState'
 import { useStore } from './store'
@@ -38,6 +40,7 @@ export default function App() {
   const [rede, setRede] = useState<Rede | null>(null)
   const [config, setConfig] = useState<ConfigInstituto>(CONFIG_PADRAO)
   const [refAleat, setRefAleat] = useState<ReferenciaAleatoria | null>(null)
+  const [ligacaoArtigo, setLigacaoArtigo] = useState<DocenteLigacaoArtigo[] | null>(null)
   const [erro, setErro] = useState('')
   const [busca, setBusca] = useState('')
   const [buscaErro, setBuscaErro] = useState('')
@@ -109,6 +112,12 @@ export default function App() {
         if (c) setConfig(c)
       })
       .catch(() => {})
+    fetch(`${import.meta.env.BASE_URL}docentes_ligacao.json`, { signal: ac.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d)) setLigacaoArtigo(d)
+      })
+      .catch(() => {})
     return () => ac.abort()
   }, [aplicaEstadoURL])
 
@@ -139,13 +148,14 @@ export default function App() {
   }, [seleciona, toggleApresentacao])
 
   const w = useMemo(() => (rede ? calculaPesos(rede, modelo, pesos) : new Float64Array()), [rede, modelo, pesos])
+  const calc = useMemo(() => (rede ? redeParaCalculo(rede, w, filtros) : null), [rede, w, filtros])
   const perfil = useMemo(() => (rede ? perfilDocentes(rede) : null), [rede])
   const afastadosSet = useMemo(() => new Set(afastados), [afastados])
   const filtrada = useMemo(
     () => (rede ? filtraRede(rede, w, filtros, afastadosSet, visao, sel) : null),
     [rede, w, filtros, afastadosSet, visao, sel],
   )
-  const { com, calculando } = useLouvain(rede, w, resolucao)
+  const { com, calculando } = useLouvain(calc?.rede ?? null, calc?.w ?? new Float64Array(), resolucao)
 
   const { docentesSemPar, docentesSemPub, codigosSemPub } = useMemo(() => {
     if (!rede || !perfil) {
@@ -177,10 +187,10 @@ export default function App() {
     [rede, filtrada, w, com, sel],
   )
   const redeInst = useMemo(
-    () => (rede && visao === 'instituto' ? agregaPorInstituto(rede, w, config) : null),
-    [rede, w, visao, config],
+    () => (calc && visao === 'instituto' ? agregaPorInstituto(calc.rede, calc.w, config) : null),
+    [calc, visao, config],
   )
-  const pontes = useMemo(() => (rede ? docentesDeLigacao(rede) : []), [rede])
+  const entreAreas = useMemo(() => (calc ? vinculosEntreAreas(calc.rede) : null), [calc])
 
   const legendaAtual = useMemo(() => {
     const extrasEspeciais = [
@@ -209,7 +219,7 @@ export default function App() {
   }, [modoCor, destacarEspeciais, docentesSemPar.length, docentesSemPub.length])
 
   if (erro) return <p className="err">Não foi possível carregar os dados: {erro}</p>
-  if (!rede || !filtrada || !com || !perfil) return <p className="err">Carregando…</p>
+  if (!rede || !calc || !filtrada || !com || !perfil || !entreAreas) return <p className="err">Carregando…</p>
 
   const gruposCount = com.tamanhos.filter((n) => n > 1).length
   const maxVinculo = det?.vinculos[0]?.peso || 1
@@ -555,7 +565,8 @@ export default function App() {
             </button>
           </div>
           <div className="kick">
-            Comunidades entre docentes {calculando && <span className="muted-tag">· calculando…</span>}
+            Comunidades entre docentes {calc.filtrada && <span className="muted-tag">· filtros ativos</span>}{' '}
+            {calculando && <span className="muted-tag">· calculando…</span>}
           </div>
           <div className="kp" aria-live="polite">
             <div>
@@ -679,35 +690,85 @@ export default function App() {
                 </div>
               </div>
             )}
-            {pontes.length > 0 && (
-              <div className="grp grp-especial">
-                <div className="row-head">
-                  <i style={{ background: 'var(--accent)' }} />
-                  <span>Docentes de ligação (Mat ↔ Comp)</span>
-                  <b>{pontes.length}</b>
-                </div>
-                <ul className="tipo-list" style={{ marginTop: 4 }}>
-                  {pontes.map((p) => (
-                    <li key={p.idx}>
-                      <button
-                        type="button"
-                        className="chip-doc"
-                        onClick={() => {
-                          seleciona(p.idx)
-                          camRef.current?.focusNode(p.idx)
-                        }}
-                      >
-                        {p.codigo}
-                      </button>
-                      <span className="muted-txt" style={{ flex: 1, marginLeft: 6 }}>
-                        {p.ligacoesEntreAreas}× · inter. {fmtDec(p.intermediacao, 3)}
-                      </span>
-                      <b>p={fmtDec(p.valorP, 3)}</b>
-                    </li>
-                  ))}
-                </ul>
+            <div className="grp grp-especial">
+              <div className="row-head">
+                <i style={{ background: 'var(--accent)' }} />
+                <span>Vínculos entre áreas</span>
+                <b>{entreAreas.totalArestas}</b>
               </div>
-            )}
+              {entreAreas.totalArestas === 0 ? (
+                <div className="muted-txt" style={{ padding: '2px 6px' }}>
+                  Nenhuma ligação entre Matemática e Computação com os filtros atuais.
+                </div>
+              ) : (
+                <>
+                  {entreAreas.totalApenasBancas === entreAreas.totalArestas && (
+                    <div className="muted-txt" style={{ padding: '2px 6px' }}>
+                      Todas as {entreAreas.totalArestas} ligações entre áreas são bancas.
+                    </div>
+                  )}
+                  <ul className="tipo-list" style={{ marginTop: 4 }}>
+                    {entreAreas.docentes.map((d) => (
+                      <li key={d.idx}>
+                        <button
+                          type="button"
+                          className="chip-doc"
+                          onClick={() => {
+                            seleciona(d.idx)
+                            camRef.current?.focusNode(d.idx)
+                          }}
+                        >
+                          {d.codigo}
+                        </button>
+                        <span className="muted-txt" style={{ flex: 1, marginLeft: 6 }}>
+                          ↔ {d.parceiros.join(', ')}
+                        </span>
+                        <b>{d.ligacoesEntreAreas}×</b>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+
+            <div className="grp grp-especial">
+              <div className="row-head">
+                <i style={{ background: 'var(--accent2)' }} />
+                <span>Docentes de ligação (artigo)</span>
+                <b>{ligacaoArtigo ? ligacaoArtigo.length : '—'}</b>
+              </div>
+              {ligacaoArtigo && ligacaoArtigo.length > 0 ? (
+                <ul className="tipo-list" style={{ marginTop: 4 }}>
+                  {ligacaoArtigo.map((item) => {
+                    const idx = rede.nos.findIndex((no) => no[0] === item.codigo)
+                    return (
+                      <li key={item.codigo}>
+                        <button
+                          type="button"
+                          className="chip-doc"
+                          onClick={() => {
+                            if (idx !== -1) {
+                              seleciona(idx)
+                              camRef.current?.focusNode(idx)
+                            }
+                          }}
+                        >
+                          {item.codigo}
+                        </button>
+                        <span className="muted-txt" style={{ flex: 1, marginLeft: 6 }}>
+                          {item.area ?? (idx !== -1 ? rede.camadas[rede.nos[idx][1]] : '')}
+                        </span>
+                        <b>p={fmtDec(item.valorP, 3)}</b>
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : (
+                <div className="muted-txt" style={{ padding: '2px 6px' }}>
+                  Aguardando <code>docentes_ligacao.json</code> com os 15 docentes e valores-p corrigidos do artigo.
+                </div>
+              )}
+            </div>
           </div>
         </section>
 
@@ -891,7 +952,13 @@ export default function App() {
             </div>
           </div>
 
-          <SimuladorPanel rede={rede} w={w} refAleat={refAleat} mobOpen={painelMobile === 'sim'} />
+          <SimuladorPanel
+            rede={calc.rede}
+            w={calc.w}
+            refAleat={calc.filtrada ? null : refAleat}
+            filtrada={calc.filtrada}
+            mobOpen={painelMobile === 'sim'}
+          />
         </div>
       )}
 

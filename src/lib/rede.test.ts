@@ -17,6 +17,8 @@ import {
   perfilDocentes,
   PESOS_PADRAO,
   preparaSubgrafoDocentes,
+  redeParaCalculo,
+  vinculosEntreAreas,
   type Rede,
 } from './rede'
 import { criaHandlerLouvain } from '../workers/louvainHandler'
@@ -166,20 +168,21 @@ describe('Louvain', () => {
     expect(fSoPub.grauVisivel[idxD26]).toBe(0)
     expect(fSoPub.contagens.arestas).toBeLessThan(f.contagens.arestas)
 
-    // Sem bancas, as 4 ligações Matemática ↔ Computação somem
-    const fSemBanca = filtraRede(rede, calculaM2(rede, PESOS_PADRAO), {
+    // Sem bancas, as 4 ligações Matemática ↔ Computação somem e redeParaCalculo reflete 2.108 arestas
+    const fullEntreAreas = vinculosEntreAreas(rede)
+    expect(fullEntreAreas.totalArestas).toBe(4)
+    expect(fullEntreAreas.totalApenasBancas).toBe(4)
+    expect(fullEntreAreas.docentes.length).toBe(6)
+
+    const calcSemBanca = redeParaCalculo(rede, calculaM2(rede, PESOS_PADRAO), {
       mat: true,
       comp: true,
       ext: true,
       percentil: 0,
       banca: false,
     })
-    const matCompSemBanca = rede.arestas.filter((a, k) => {
-      if (!fSemBanca.arestasVisiveis[k]) return false
-      const c0 = rede.camadas[rede.nos[a[0]][1]]
-      const c1 = rede.camadas[rede.nos[a[1]][1]]
-      return (c0 === 'Matemática' && c1 === 'Computação') || (c0 === 'Computação' && c1 === 'Matemática')
-    })
-    expect(matCompSemBanca.length).toBe(0)
+    expect(calcSemBanca.filtrada).toBe(true)
+    expect(calcSemBanca.rede.arestas.length).toBe(2108)
+    expect(vinculosEntreAreas(calcSemBanca.rede).totalArestas).toBe(0)
   })
 })

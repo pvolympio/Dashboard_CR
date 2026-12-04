@@ -33,7 +33,7 @@ export function useLouvain(rede: Rede | null, w: Float64Array, resolucao: number
   }, [sub])
 
   useEffect(() => {
-    if (!sub || w.length === 0) return
+    if (!sub) return
     const worker = workerRef.current
     if (!worker) {
       setCom(comunidadesSubgrafo(sub, w, resolucao))
