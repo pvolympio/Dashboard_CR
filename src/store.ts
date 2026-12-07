@@ -24,6 +24,7 @@ const FILTROS_PADRAO: Filtros = {
 }
 
 export type DestaquePerfil = 'semPar' | 'semPub' | null
+export type TemaUI = 'sistema' | 'claro' | 'escuro'
 
 interface Estado {
   modelo: ModeloPeso
@@ -32,6 +33,8 @@ interface Estado {
   modoCor: ModoCor
   modoTamanho: ModoTamanho
   visao: Visao
+  tema: TemaUI
+  colorirArestasPorTipo: boolean
   apresentacao: boolean
   filtros: Filtros
   sel: number | null
@@ -48,6 +51,8 @@ interface Estado {
   setModoCor: (m: ModoCor) => void
   setModoTamanho: (m: ModoTamanho) => void
   setVisao: (v: Visao) => void
+  setTema: (t: TemaUI) => void
+  setColorirArestasPorTipo: (b: boolean) => void
   toggleApresentacao: (b?: boolean) => void
   aplicaEstadoURL: (e: Omit<EstadoURL, 'selCodigo'> & { sel?: number | null }) => void
   setFiltro: <K extends keyof Filtros>(k: K, v: Filtros[K]) => void
@@ -71,6 +76,8 @@ export const useStore = create<Estado>((set) => ({
   modoCor: 'comunidade',
   modoTamanho: 'grau',
   visao: 'completa',
+  tema: 'sistema',
+  colorirArestasPorTipo: false,
   apresentacao: false,
   filtros: FILTROS_PADRAO,
   sel: null,
@@ -87,6 +94,8 @@ export const useStore = create<Estado>((set) => ({
   setModoCor: (modoCor) => set({ modoCor }),
   setModoTamanho: (modoTamanho) => set({ modoTamanho }),
   setVisao: (visao) => set({ visao }),
+  setTema: (tema) => set({ tema }),
+  setColorirArestasPorTipo: (colorirArestasPorTipo) => set({ colorirArestasPorTipo }),
   toggleApresentacao: (b) => set((s) => ({ apresentacao: b ?? !s.apresentacao })),
   aplicaEstadoURL: (e) =>
     set((s) => ({
@@ -121,5 +130,6 @@ export const useStore = create<Estado>((set) => ({
       grupoRealcado: null,
       destaquePerfil: null,
       destacarEspeciais: false,
+      colorirArestasPorTipo: false,
     }),
 }))

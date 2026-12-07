@@ -6,6 +6,7 @@ import {
   calculaNMI,
   calculaPesos,
   comunidades,
+  comunidadesPrecalculadas,
   CONFIG_PADRAO,
   detalhesNo,
   ehDocente,
@@ -96,6 +97,18 @@ describe('Louvain', () => {
   })
   it('chega perto da modularidade de referência do Python (0,585)', () =>
     expect(Math.abs(c.Q - 0.585)).toBeLessThan(0.05))
+  it('carrega comunidades pré-calculadas do artigo em rede.json e mantém Louvain dinâmico determinístico', () => {
+    const pre = comunidadesPrecalculadas(rede)
+    expect(pre).not.toBeNull()
+    expect(pre!.particao.size).toBe(48)
+    expect(pre!.Q).toBeCloseTo(0.585229, 5)
+    expect(pre!.nmi).toBeCloseTo(0.945758, 5)
+    expect(pre!.tamanhos.filter((n) => n > 1).length).toBe(7)
+
+    const c2 = comunidades(rede, calculaM2(rede, PESOS_PADRAO))
+    expect(c2.Q).toBe(c.Q)
+    expect([...c2.particao.entries()]).toEqual([...c.particao.entries()])
+  })
   it('exporta CSV de comunidades somente com códigos de docentes', () => {
     const csv = exportaComunidadesCSV(rede, c)
     const linhas = csv.split('\n')

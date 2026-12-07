@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { NetworkView, type CameraCtrl } from './NetworkView'
 import { SimuladorPanel } from './components/SimuladorPanel'
+import { TabelaDocentes, type FichaDocente } from './components/TabelaDocentes'
 import {
   agregaPorInstituto,
   calculaPesos,
@@ -9,6 +10,7 @@ import {
   exportaComunidadesCSV,
   filtraRede,
   perfilDocentes,
+  PESOS_PADRAO,
   redeParaCalculo,
   vinculosEntreAreas,
   type ConfigInstituto,
@@ -20,6 +22,8 @@ import {
 } from './lib/rede'
 import {
   AREA_CORES,
+  ARESTA_TIPO_CORES,
+  ARESTA_TIPO_NOMES,
   CATEGORIA_CORES,
   CATEGORIA_NOMES,
   DOCENTE_SEM_PAR_COR,
@@ -30,13 +34,7 @@ import {
 import type { DocenteLigacaoArtigo, ReferenciaAleatoria } from './lib/simulacao'
 import { useLouvain } from './lib/useLouvain'
 import { parseHash, serializaHash } from './lib/urlState'
-import { useStore } from './store'
-
-interface FichaDocente {
-  publicacoesPeriodo: number | null
-  anosExposicao: number | null
-  publicacoesPorAno: number | null
-}
+import { useStore, type TemaUI } from './store'
 
 const NOMES_PESO = { P: 'Publicação', F: 'Formação', J: 'Projeto' } as const
 const fmtInt = (n: number) => n.toLocaleString('pt-BR')
@@ -51,6 +49,7 @@ export default function App() {
   const [erro, setErro] = useState('')
   const [busca, setBusca] = useState('')
   const [buscaErro, setBuscaErro] = useState('')
+  const [tabelaAberta, setTabelaAberta] = useState(false)
   const [painelMobile, setPainelMobile] = useState<'ctl' | 'res' | 'sim' | null>(null)
   const buscaRef = useRef<HTMLInputElement>(null)
   const camRef = useRef<CameraCtrl | null>(null)
@@ -62,6 +61,8 @@ export default function App() {
     modoCor,
     modoTamanho,
     visao,
+    tema,
+    colorirArestasPorTipo,
     apresentacao,
     filtros,
     sel,
@@ -75,6 +76,8 @@ export default function App() {
     setModoCor,
     setModoTamanho,
     setVisao,
+    setTema,
+    setColorirArestasPorTipo,
     toggleApresentacao,
     aplicaEstadoURL,
     setFiltro,
@@ -135,6 +138,13 @@ export default function App() {
   }, [aplicaEstadoURL])
 
   useEffect(() => {
+    const root = document.documentElement
+    if (tema === 'claro') root.setAttribute('data-theme', 'light')
+    else if (tema === 'escuro') root.setAttribute('data-theme', 'dark')
+    else root.removeAttribute('data-theme')
+  }, [tema])
+
+  useEffect(() => {
     if (!rede || !hashRestaurado.current) return
     const selCodigo = sel !== null ? (rede.nos[sel]?.[0] ?? null) : null
     const hash = serializaHash({ modelo, pesos, resolucao, modoCor, modoTamanho, visao, selCodigo })
@@ -152,6 +162,7 @@ export default function App() {
         e.preventDefault()
         toggleApresentacao()
       } else if (e.key === 'Escape') {
+        setTabelaAberta(false)
         seleciona(null)
         if (emInput) (e.target as HTMLElement).blur()
       }
@@ -168,7 +179,14 @@ export default function App() {
     () => (rede ? filtraRede(rede, w, filtros, afastadosSet, visao, sel) : null),
     [rede, w, filtros, afastadosSet, visao, sel],
   )
-  const { com, calculando } = useLouvain(calc?.rede ?? null, calc?.w ?? new Float64Array(), resolucao)
+  const ehPadraoLouvain =
+    Boolean(calc && !calc.filtrada) &&
+    modelo === 'M2' &&
+    resolucao === 1 &&
+    Math.abs(pesos.P - PESOS_PADRAO.P) < 1e-6 &&
+    Math.abs(pesos.F - PESOS_PADRAO.F) < 1e-6 &&
+    Math.abs(pesos.J - PESOS_PADRAO.J) < 1e-6
+  const { com, calculando } = useLouvain(calc?.rede ?? null, calc?.w ?? new Float64Array(), resolucao, ehPadraoLouvain)
 
   const { docentesSemPar, docentesSemPub, codigosSemPub } = useMemo(() => {
     if (!rede || !perfil) {
@@ -205,31 +223,46 @@ export default function App() {
   )
   const entreAreas = useMemo(() => (calc ? vinculosEntreAreas(calc.rede) : null), [calc])
 
-  const legendaAtual = useMemo(() => {
-    const extrasEspeciais = [
-      ...(docentesSemPar.length > 0 ? [{ cor: DOCENTE_SEM_PAR_COR, label: 'Sem trabalho com outro docente' }] : []),
-      ...(docentesSemPub.length > 0 ? [{ cor: DOCENTE_SEM_PUB_COR, label: 'Sem publicação em coautoria na rede' }] : []),
+  const legendaAtual = useMemo<{ cor: string; label: string; forma?: 'dash' | 'dia' | 'line' }[]>(() => {
+    type ItemLegenda = { cor: string; label: string; forma?: 'dash' | 'dia' | 'line' }
+    const extrasEspeciais: ItemLegenda[] = [
+      ...(docentesSemPar.length > 0
+        ? [{ cor: DOCENTE_SEM_PAR_COR, label: 'Sem trabalho com outro docente', forma: 'dash' as const }]
+        : []),
+      ...(docentesSemPub.length > 0
+        ? [{ cor: DOCENTE_SEM_PUB_COR, label: 'Sem publicação em coautoria na rede', forma: 'dia' as const }]
+        : []),
     ]
+    const extrasArestas: ItemLegenda[] = colorirArestasPorTipo
+      ? (Object.keys(ARESTA_TIPO_CORES) as (keyof typeof ARESTA_TIPO_CORES)[]).map((k) => ({
+          cor: ARESTA_TIPO_CORES[k],
+          label: `Arestas: ${ARESTA_TIPO_NOMES[k]}`,
+          forma: 'line' as const,
+        }))
+      : []
     if (modoCor === 'area') {
       return [
         { cor: AREA_CORES['Matemática'], label: 'Matemática' },
         { cor: AREA_CORES['Computação'], label: 'Computação' },
         ...(destacarEspeciais ? extrasEspeciais : []),
         { cor: AREA_CORES.Externo, label: 'Externo' },
+        ...extrasArestas,
       ]
     }
     if (modoCor === 'categoria') {
       return [
         ...Object.entries(CATEGORIA_NOMES).map(([k, label]) => ({ cor: CATEGORIA_CORES[k], label })),
         ...(destacarEspeciais ? extrasEspeciais : []),
+        ...extrasArestas,
       ]
     }
     return [
       { cor: PALETA[0], label: 'Docentes por comunidade' },
       ...extrasEspeciais,
       { cor: AREA_CORES.Externo, label: 'Externo' },
+      ...extrasArestas,
     ]
-  }, [modoCor, destacarEspeciais, docentesSemPar.length, docentesSemPub.length])
+  }, [modoCor, destacarEspeciais, colorirArestasPorTipo, docentesSemPar.length, docentesSemPub.length])
 
   if (erro) return <p className="err">Não foi possível carregar os dados: {erro}</p>
   if (!rede || !calc || !filtrada || !com || !perfil || !entreAreas) return <p className="err">Carregando…</p>
@@ -418,8 +451,8 @@ export default function App() {
               </button>
             ))}
           </div>
-          {modoCor !== 'comunidade' && (
-            <div className="checks" style={{ marginTop: 6 }}>
+          <div className="checks" style={{ marginTop: 6 }}>
+            {modoCor !== 'comunidade' && (
               <label>
                 <input
                   type="checkbox"
@@ -428,8 +461,37 @@ export default function App() {
                 />{' '}
                 Destacar sem par / sem pub.
               </label>
-            </div>
-          )}
+            )}
+            <label>
+              <input
+                type="checkbox"
+                checked={colorirArestasPorTipo}
+                onChange={(e) => setColorirArestasPorTipo(e.target.checked)}
+              />{' '}
+              Colorir arestas por tipo
+            </label>
+          </div>
+
+          <h2>Tema</h2>
+          <div className="seg" role="group" aria-label="Tema da interface">
+            {(
+              [
+                ['sistema', 'Sistema'],
+                ['claro', 'Claro'],
+                ['escuro', 'Escuro'],
+              ] as [TemaUI, string][]
+            ).map(([t, lbl]) => (
+              <button
+                key={t}
+                type="button"
+                className={tema === t ? 'on' : ''}
+                aria-pressed={tema === t}
+                onClick={() => setTema(t)}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
 
           <h2>Tamanho dos nós</h2>
           <div className="seg" role="group" aria-label="Critério de tamanho dos nós">
@@ -542,6 +604,9 @@ export default function App() {
           </label>
 
           <div className="export-row">
+            <button type="button" className="btn-sm" onClick={() => setTabelaAberta(true)}>
+              Tabela
+            </button>
             <button type="button" className="btn-sm" onClick={() => camRef.current?.exportPNG(legendaAtual)}>
               Exportar PNG
             </button>
@@ -967,7 +1032,18 @@ export default function App() {
             <div className="card legend" aria-label="Legenda de cores">
               {legendaAtual.map((item) => (
                 <span key={item.label}>
-                  <i style={{ background: item.cor }} />
+                  <i
+                    className={
+                      item.forma === 'dash'
+                        ? 'leg-dash'
+                        : item.forma === 'dia'
+                          ? 'leg-dia'
+                          : item.forma === 'line'
+                            ? 'leg-line'
+                            : undefined
+                    }
+                    style={{ background: item.cor, ['--leg-cor' as string]: item.cor }}
+                  />
                   {item.label}
                 </span>
               ))}
@@ -993,6 +1069,22 @@ export default function App() {
             mobOpen={painelMobile === 'sim'}
           />
         </div>
+      )}
+
+      {tabelaAberta && (
+        <TabelaDocentes
+          rede={rede}
+          filtrada={filtrada}
+          com={com}
+          perfil={perfil}
+          fichas={fichasDocentes}
+          ligacaoArtigo={ligacaoArtigo}
+          onSelecionar={(idx) => {
+            seleciona(idx)
+            camRef.current?.focusNode(idx)
+          }}
+          onFechar={() => setTabelaAberta(false)}
+        />
       )}
 
       {!apresentacao && (

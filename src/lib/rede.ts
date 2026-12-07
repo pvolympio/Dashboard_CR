@@ -15,6 +15,13 @@ export const CONFIG_PADRAO: ConfigInstituto = {
   coresCamadas: { Matemática: '#3ea3af', Computação: '#ff1d44', Externo: '#9fb4b1' },
 }
 
+export interface ComunidadesPrecalculadas {
+  particao: Record<string, number>
+  Q: number
+  tamanhos: number[]
+  nmi: number
+}
+
 export interface Rede {
   instituto?: string
   institutos?: string[]
@@ -23,6 +30,7 @@ export interface Rede {
   tipos: string[]
   nos: ([string, number, number, number, number] | [string, number, number, number, number, number])[]
   arestas: number[][]
+  comunidadesPadrao?: ComunidadesPrecalculadas
 }
 export type Pesos = { P: number; F: number; J: number }
 export type ModeloPeso = 'M1' | 'M2' | 'M3'
@@ -257,6 +265,18 @@ export function comunidadesSubgrafo(
     Q: melhor!.Q,
     tamanhos: ordem.map(([, n]) => n),
     nmi,
+  }
+}
+
+/** Converte as comunidades pré-calculadas do JSON (artigo/Python) para o formato `Comunidades`. */
+export function comunidadesPrecalculadas(r: Rede): Comunidades | null {
+  const pre = r.comunidadesPadrao
+  if (!pre) return null
+  return {
+    particao: new Map(Object.entries(pre.particao).map(([k, v]) => [+k, v])),
+    Q: pre.Q,
+    tamanhos: [...pre.tamanhos],
+    nmi: pre.nmi,
   }
 }
 

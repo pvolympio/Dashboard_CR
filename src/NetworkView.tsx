@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Graph from 'graphology'
 import Sigma from 'sigma'
+import { createNodeBorderProgram } from '@sigma/node-border'
 import {
   ehDocente,
   layoutEgocentrico,
@@ -9,8 +10,24 @@ import {
   type Rede,
   type RedeFiltrada,
 } from './lib/rede'
+
+const NodeDocenteProgram = createNodeBorderProgram({
+  borders: [
+    { size: { attribute: 'borderSize', defaultValue: 0.16 }, color: { attribute: 'borderColor', defaultValue: '#102f35' } },
+    { size: { fill: true }, color: { attribute: 'color' } },
+  ],
+})
+
+const NodeDoubleRingProgram = createNodeBorderProgram({
+  borders: [
+    { size: { value: 0.16 }, color: { attribute: 'borderColor', defaultValue: '#CC79A7' } },
+    { size: { value: 0.15 }, color: { attribute: 'ringGapColor', defaultValue: '#f0f6b9' } },
+    { size: { fill: true }, color: { attribute: 'color' } },
+  ],
+})
 import {
   AREA_CORES,
+  ARESTA_TIPO_CORES,
   CATEGORIA_CORES,
   CATEGORIA_NOMES,
   DOCENTE_SEM_PAR_COR,
@@ -42,6 +59,7 @@ export interface CameraCtrl {
 }
 
 interface CoresTema {
+  bg: string
   ink: string
   edge: string
   edgeExt: string
@@ -52,6 +70,7 @@ interface CoresTema {
 const leCores = (): CoresTema => {
   const st = getComputedStyle(document.documentElement)
   return {
+    bg: st.getPropertyValue('--bg').trim() || '#f0f6b9',
     ink: st.getPropertyValue('--ink').trim(),
     edge: st.getPropertyValue('--edge').trim(),
     edgeExt: st.getPropertyValue('--edge-ext').trim(),
@@ -85,7 +104,18 @@ export function NetworkView({
   const prevAfastadosRef = useRef<Set<number>>(new Set())
   const dissolucoesRef = useRef<{ id: number; start: number; edges: number[] }[]>([])
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null)
-  const { sel, modoCor, modoTamanho, grupoRealcado, destaquePerfil, destacarEspeciais, visao, afastados } = useStore()
+  const {
+    sel,
+    modoCor,
+    modoTamanho,
+    grupoRealcado,
+    destaquePerfil,
+    destacarEspeciais,
+    colorirArestasPorTipo,
+    tema,
+    visao,
+    afastados,
+  } = useStore()
 
   const { wmax, gmaxVis, fmaxVis } = useMemo(() => {
     let wm = 0,
@@ -127,6 +157,7 @@ export function NetworkView({
     grupoRealcado,
     destaquePerfil,
     destacarEspeciais,
+    colorirArestasPorTipo,
     animSizes: null as Float32Array | null,
   })
   const onCameraReadyRef = useRef(onCameraReady)
@@ -141,6 +172,7 @@ export function NetworkView({
 
     const isDoc = new Uint8Array(N)
     const isEdgeDD = new Uint8Array(E)
+    const edgeTipoColors = new Array<string>(E)
     const areaColors = new Array<string>(N)
     const catColors = new Array<string>(N)
     const labels = new Array<string>(N)
@@ -157,6 +189,16 @@ export function NetworkView({
     for (let k = 0; k < E; k++) {
       const a = rede.arestas[k]
       if (isDoc[a[0]] && isDoc[a[1]]) isEdgeDD[k] = 1
+      const pSum = (a[5] ?? 0) + (a[6] ?? 0) + (a[7] ?? 0)
+      const oSum = (a[8] ?? 0) + (a[9] ?? 0)
+      const bSum = a[10] ?? 0
+      const jSum = (a[11] ?? 0) + (a[12] ?? 0)
+      const gruposPresentes = (pSum > 0 ? 1 : 0) + (oSum > 0 ? 1 : 0) + (bSum > 0 ? 1 : 0) + (jSum > 0 ? 1 : 0)
+      if (gruposPresentes >= 2) edgeTipoColors[k] = ARESTA_TIPO_CORES.mista
+      else if (pSum > 0) edgeTipoColors[k] = ARESTA_TIPO_CORES.pub
+      else if (bSum > 0) edgeTipoColors[k] = ARESTA_TIPO_CORES.banca
+      else if (oSum > 0) edgeTipoColors[k] = ARESTA_TIPO_CORES.orient
+      else edgeTipoColors[k] = ARESTA_TIPO_CORES.proj
       g.addEdgeWithKey(String(k), String(a[0]), String(a[1]), { size: 0.5 })
     }
     grafoRef.current = g
@@ -169,6 +211,10 @@ export function NetworkView({
       allowInvalidContainer: true,
       renderEdgeLabels: false,
       zIndex: true,
+      nodeProgramClasses: {
+        bordered: NodeDocenteProgram,
+        doubleRing: NodeDoubleRingProgram,
+      },
       labelFont: 'JetBrains Mono, monospace',
       labelWeight: '500',
       labelSize: 11,
@@ -201,6 +247,10 @@ export function NetworkView({
         }
 
         let label = labels[i]
+        const zoomAlto = (sg.current?.getCamera().ratio ?? 1) < 0.16
+        if (!doc && zoomAlto && foco === null && L.grupoRealcado === null && L.destaquePerfil === null) {
+          label = rede.nos[i][0]
+        }
         let zIndex = doc ? 2 : 0
         let forceLabel = i === foco
 
@@ -250,7 +300,38 @@ export function NetworkView({
         if (foco !== null && !doc && focoViz?.has(i)) size = 3.2
         if (i === foco || (L.destaquePerfil !== null && forceLabel)) size = Math.max(size, 9)
 
-        return { ...d, hidden: false, color, label, forceLabel, size, zIndex }
+        if (!doc) {
+          return { ...d, type: 'circle', hidden: false, color, label, forceLabel, size, zIndex }
+        }
+        const esmaecido = color === C.dim
+        const semPub = L.perfil.semPublicacao[i] === 1
+        const semPar = L.perfil.semParDocente[i] === 1
+        if (semPub && !esmaecido) {
+          return {
+            ...d,
+            type: 'doubleRing',
+            borderColor: DOCENTE_SEM_PUB_COR,
+            ringGapColor: C.bg,
+            hidden: false,
+            color,
+            label,
+            forceLabel,
+            size,
+            zIndex,
+          }
+        }
+        return {
+          ...d,
+          type: 'bordered',
+          borderColor: esmaecido ? C.dim : semPar ? DOCENTE_SEM_PAR_COR : C.ink,
+          borderSize: esmaecido ? 0.08 : semPar ? 0.26 : 0.14,
+          hidden: false,
+          color,
+          label,
+          forceLabel,
+          size,
+          zIndex,
+        }
       },
       edgeReducer: (k, d) => {
         const idx = +k,
@@ -261,11 +342,19 @@ export function NetworkView({
         const dd = isEdgeDD[idx] === 1
         const foco = L.sel ?? hoverId
         const ratio = L.w[idx] / L.wmax
-        const size = dd ? 0.5 + 1.8 * ratio : 0.25 + 0.9 * ratio
+        const camRatio = sg.current?.getCamera().ratio ?? 1
+        const zoomBoost = Math.min(2.1, Math.max(0.85, 0.72 / Math.max(0.14, camRatio)))
+        const size = (dd ? 0.5 + 1.8 * ratio : 0.25 + 0.9 * ratio) * zoomBoost
+        const baseColor = L.colorirArestasPorTipo ? edgeTipoColors[idx] : dd ? C.edge : C.edgeExt
 
         if (foco !== null) {
           if (a[0] === foco || a[1] === foco) {
-            return { ...d, hidden: false, size: size + 0.8, color: C.sel }
+            return {
+              ...d,
+              hidden: false,
+              size: size + 0.8,
+              color: L.colorirArestasPorTipo ? edgeTipoColors[idx] : C.sel,
+            }
           }
           return { ...d, hidden: true }
         }
@@ -273,16 +362,16 @@ export function NetworkView({
           const g0 = L.com.particao.get(a[0]),
             g1 = L.com.particao.get(a[1])
           return g0 === L.grupoRealcado && g1 === L.grupoRealcado
-            ? { ...d, hidden: false, size: size + 0.6, color: C.sel }
+            ? { ...d, hidden: false, size: size + 0.6, color: L.colorirArestasPorTipo ? edgeTipoColors[idx] : C.sel }
             : { ...d, hidden: false, size, color: C.dim }
         }
         if (L.destaquePerfil !== null) {
           const alvo = L.destaquePerfil === 'semPar' ? L.perfil.semParDocente : L.perfil.semPublicacao
           return alvo[a[0]] === 1 || alvo[a[1]] === 1
-            ? { ...d, hidden: false, size: size + 0.6, color: C.sel }
+            ? { ...d, hidden: false, size: size + 0.6, color: L.colorirArestasPorTipo ? edgeTipoColors[idx] : C.sel }
             : { ...d, hidden: false, size, color: C.dim }
         }
-        return { ...d, hidden: false, size, color: dd ? C.edge : C.edgeExt }
+        return { ...d, hidden: false, size, color: baseColor }
       },
     })
 
@@ -561,7 +650,16 @@ export function NetworkView({
     }
   }, [afastados, rede.arestas])
 
-  // Camada de efeitos no canvas: ondas, anel orbital, partículas em arestas (#1) e dissolução (#3)
+  // Sincroniza cores do Sigma quando o tema manual muda
+  useEffect(() => {
+    const s = sg.current
+    if (!s) return
+    coresRef.current = leCores()
+    s.setSetting('labelColor', { color: coresRef.current.ink })
+    s.refresh()
+  }, [tema])
+
+  // Camada de efeitos cinéticos no canvas: ondas, anel orbital, partículas em arestas (#1) e dissolução (#3)
   useEffect(() => {
     const canvas = fxRef.current,
       s = sg.current,
@@ -579,7 +677,7 @@ export function NetworkView({
 
     const alvos: { id: number; cor: string; orbital: boolean }[] = []
     if (sel !== null) {
-      alvos.push({ id: sel, cor: coresRef.current.sel || '#3ea3af', orbital: true })
+      alvos.push({ id: sel, cor: coresRef.current.sel || '#0072B2', orbital: true })
     } else if (destaquePerfil !== null) {
       const arr = destaquePerfil === 'semPar' ? perfil.semParDocente : perfil.semPublicacao
       const cor = destaquePerfil === 'semPub' ? DOCENTE_SEM_PUB_COR : DOCENTE_SEM_PAR_COR
@@ -588,7 +686,6 @@ export function NetworkView({
       }
     }
 
-    // Arestas do nó selecionado para partículas (#1)
     const particulaArestas: { outro: number; ratio: number }[] = []
     if (sel !== null) {
       for (let k = 0; k < rede.arestas.length; k++) {
@@ -620,7 +717,7 @@ export function NetworkView({
         const ddSel = s.getNodeDisplayData(String(sel))
         if (ddSel && !ddSel.hidden) {
           const vpA = s.framedGraphToViewport({ x: ddSel.x, y: ddSel.y })
-          const corPart = coresRef.current.sel || '#3ea3af'
+          const corPart = coresRef.current.sel || '#0072B2'
           for (let j = 0; j < particulaArestas.length; j++) {
             const { outro, ratio } = particulaArestas[j]
             const ddB = s.getNodeDisplayData(String(outro))
@@ -682,7 +779,7 @@ export function NetworkView({
 
       // #3: Dissolução em tempo real dos docentes afastados
       const ativas: typeof dissolucoesRef.current = []
-      const corDiss = getComputedStyle(document.documentElement).getPropertyValue('--red').trim() || '#ff4d6d'
+      const corDiss = getComputedStyle(document.documentElement).getPropertyValue('--red').trim() || '#D55E00'
       for (let d = 0; d < dissolucoesRef.current.length; d++) {
         const item = dissolucoesRef.current[d]
         const t = (agora - item.start) / DUR_DISS
@@ -693,7 +790,6 @@ export function NetworkView({
         const vp = s.framedGraphToViewport({ x: dd.x, y: dd.y })
         const ease = 1 - Math.pow(1 - t, 3)
 
-        // Arestas retraindo
         ctx.save()
         ctx.strokeStyle = corDiss
         ctx.lineWidth = 1.3
@@ -711,7 +807,6 @@ export function NetworkView({
         }
         ctx.restore()
 
-        // Núcleo encolhendo + onda de choque
         ctx.save()
         ctx.globalAlpha = (1 - t) * 0.85
         ctx.fillStyle = corDiss
@@ -733,12 +828,13 @@ export function NetworkView({
         raf = requestAnimationFrame(desenha)
       }
     }
+
     raf = requestAnimationFrame(desenha)
     return () => {
       cancelAnimationFrame(raf)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
     }
-  }, [sel, destaquePerfil, perfil, filtrada.nosVisiveis, filtrada.arestasVisiveis, rede.arestas, w, wmax, afastados])
+  }, [sel, destaquePerfil, perfil, rede.arestas, filtrada.nosVisiveis, filtrada.arestasVisiveis, w, wmax, afastados, tema])
 
   useEffect(() => {
     live.current = {
@@ -756,10 +852,27 @@ export function NetworkView({
       grupoRealcado,
       destaquePerfil,
       destacarEspeciais,
+      colorirArestasPorTipo,
       animSizes: animSizesRef.current,
     }
     sg.current?.refresh()
-  }, [w, wmax, gmaxVis, fmaxVis, filtrada, com, perfil, sel, viz, modoCor, modoTamanho, grupoRealcado, destaquePerfil, destacarEspeciais])
+  }, [
+    w,
+    wmax,
+    gmaxVis,
+    fmaxVis,
+    filtrada,
+    com,
+    perfil,
+    sel,
+    viz,
+    modoCor,
+    modoTamanho,
+    grupoRealcado,
+    destaquePerfil,
+    destacarEspeciais,
+    colorirArestasPorTipo,
+  ])
   return (
     <div ref={el} className="canvas" aria-label="Grafo da rede de cooperação científica do IMC">
       <canvas ref={fxRef} className="fx-canvas" aria-hidden="true" />

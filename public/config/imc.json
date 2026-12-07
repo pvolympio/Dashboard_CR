@@ -3,8 +3,8 @@
   "nomeCompleto": "UNIFEI · Instituto de Matemática e Computação",
   "camadasDocentes": ["Matemática", "Computação"],
   "coresCamadas": {
-    "Matemática": "#3ea3af",
-    "Computação": "#ff1d44",
-    "Externo": "#9fb4b1"
+    "Matemática": "#0072B2",
+    "Computação": "#D55E00",
+    "Externo": "#879b9a"
   }
 }

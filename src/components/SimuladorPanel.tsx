@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Rede } from '../lib/rede'
 import {
   exportaSimulacaoCSV,
@@ -8,6 +8,7 @@ import {
   rankingImpactoSaida,
   serieSimulacao,
   type Cenario,
+  type ImpactoSaida,
   type MetricasSimulacao,
   type ReferenciaAleatoria,
 } from '../lib/simulacao'
@@ -147,11 +148,21 @@ export function SimuladorPanel({
 
   const workerRef = useRef<Worker | null>(null)
   const simReqRef = useRef(0)
+  const rankReqRef = useRef(0)
+  const nextHandlerRef = useRef<((id: number, prox: number | null) => void) | null>(null)
+  const [impactoSaida, setImpactoSaida] = useState<ImpactoSaida[]>([])
 
   useEffect(() => {
     if (typeof Worker === 'undefined') return
     const worker = new Worker(new URL('../workers/simulacao.worker.ts', import.meta.url), { type: 'module' })
     workerRef.current = worker
+    worker.onmessage = (e: MessageEvent<SimWorkerResponse>) => {
+      if (e.data.type === 'next') {
+        nextHandlerRef.current?.(e.data.id, e.data.prox)
+      } else if (e.data.type === 'ranking' && e.data.id === rankReqRef.current) {
+        setImpactoSaida(e.data.ranking)
+      }
+    }
     const initMsg: SimWorkerRequest = { type: 'init', rede }
     worker.postMessage(initMsg)
     return () => {
@@ -161,8 +172,25 @@ export function SimuladorPanel({
   }, [rede])
 
   useEffect(() => {
+    if (!simAberto) return
+    const worker = workerRef.current
+    if (!worker) {
+      setImpactoSaida(rankingImpactoSaida(rede, w, 6))
+      return
+    }
+    const timer = window.setTimeout(() => {
+      const id = ++rankReqRef.current
+      const copy = new Float64Array(w)
+      const req: SimWorkerRequest = { type: 'ranking', id, w: copy, limite: 6 }
+      worker.postMessage(req, [copy.buffer])
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [simAberto, rede, w])
+
+  useEffect(() => {
     if (!animando || !cenarioAtivo) {
       simReqRef.current++
+      nextHandlerRef.current = null
       return
     }
     const worker = workerRef.current
@@ -186,25 +214,25 @@ export function SimuladorPanel({
       worker.postMessage(req)
     }
 
-    worker.onmessage = (e: MessageEvent<SimWorkerResponse>) => {
-      if (cancelado || e.data.id !== simReqRef.current) return
-      if (e.data.prox === null) {
+    nextHandlerRef.current = (id, prox) => {
+      if (cancelado || id !== simReqRef.current) return
+      if (prox === null) {
         setAnimando(false)
         return
       }
-      afastaDocente(e.data.prox)
+      afastaDocente(prox)
       timer = window.setTimeout(agendaPasso, 650)
     }
 
     agendaPasso()
     return () => {
       cancelado = true
+      nextHandlerRef.current = null
       if (timer !== null) window.clearTimeout(timer)
     }
   }, [animando, cenarioAtivo, rede, afastaDocente, setAnimando])
 
   const serie = useMemo(() => serieSimulacao(rede, w, afastados), [rede, w, afastados])
-  const impactoSaida = useMemo(() => rankingImpactoSaida(rede, w, 6), [rede, w])
   const baseEf = serie[0]?.eficiencia ?? 0
   const atual = serie[serie.length - 1]
   const k = atual.k

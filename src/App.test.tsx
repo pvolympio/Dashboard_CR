@@ -22,6 +22,8 @@ beforeEach(() => {
     modoCor: 'comunidade',
     modoTamanho: 'grau',
     visao: 'completa',
+    tema: 'sistema',
+    colorirArestasPorTipo: false,
     apresentacao: false,
     filtros: { mat: true, comp: true, ext: true, percentil: 0, pub: true, form: true, banca: true, proj: true },
     sel: null,
@@ -110,5 +112,21 @@ describe('App (React Testing Library)', () => {
     const checkEspeciais = screen.getByLabelText(/Destacar sem par \/ sem pub\./i)
     fireEvent.click(checkEspeciais)
     expect(useStore.getState().destacarEspeciais).toBe(true)
+
+    fireEvent.click(screen.getByLabelText(/Colorir arestas por tipo/i))
+    expect(useStore.getState().colorirArestasPorTipo).toBe(true)
+    expect(screen.getByText('Arestas: Bancas')).toBeInTheDocument()
+    expect(screen.getByText('Arestas: Mista (2+ tipos)')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Escuro' }))
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabela' }))
+    expect(screen.getByRole('dialog', { name: 'Tabela acessível dos docentes' })).toBeInTheDocument()
+    expect(screen.getByText('Docentes do IMC (48)')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'De ligação' }))
+    expect(screen.getByText('Docentes do IMC (14)')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar tabela' }))
+    expect(screen.queryByRole('dialog', { name: 'Tabela acessível dos docentes' })).not.toBeInTheDocument()
   })
 })

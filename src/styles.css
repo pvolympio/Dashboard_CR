@@ -2,42 +2,68 @@
   color-scheme: light dark;
   --bg: #f0f6b9;
   --bg2: #e0ea9a;
-  --card: rgba(255, 255, 255, 0.78);
-  --ink: #12373d;
-  --muted: #3c5b60;
-  --line: rgba(18, 55, 61, 0.16);
-  --accent: #267b85;
-  --accent2: #3ea3af;
-  --red: #c91234;
-  --sel: #12373d;
+  --card: rgba(255, 255, 255, 0.88);
+  --ink: #102f35;
+  --muted: #2d4c52;
+  --line: rgba(16, 47, 53, 0.18);
+  --accent: #005b8f;
+  --accent2: #0072b2;
+  --red: #b83a00;
+  --sel: #102f35;
   --edge: #9fb286;
   --edge-ext: #d5df9e;
-  --ext-dot: #a4bfa0;
-  --dim: rgba(18, 55, 61, 0.07);
+  --ext-dot: #93ae93;
+  --dim: rgba(16, 47, 53, 0.08);
   --node-dim: #cfdba0;
-  --scroll: rgba(18, 55, 61, 0.24);
-  --scroll-hover: rgba(38, 123, 133, 0.65);
-  --sh: 0 12px 32px -8px rgba(18, 55, 61, 0.22);
+  --scroll: rgba(16, 47, 53, 0.24);
+  --scroll-hover: rgba(0, 91, 143, 0.65);
+  --sh: 0 12px 32px -8px rgba(16, 47, 53, 0.2);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0e2a30;
+  --bg2: #08191d;
+  --card: rgba(14, 44, 51, 0.92);
+  --ink: #f3f7d4;
+  --muted: #bad4ca;
+  --line: rgba(243, 247, 212, 0.18);
+  --accent: #56b4e9;
+  --accent2: #009e73;
+  --scroll: rgba(86, 180, 233, 0.28);
+  --scroll-hover: rgba(86, 180, 233, 0.68);
+  --red: #f07d42;
+  --sel: #f3f7d4;
+  --edge: #28646e;
+  --edge-ext: #173134;
+  --ext-dot: #4b6465;
+  --dim: rgba(243, 247, 212, 0.07);
+  --node-dim: #1b383e;
+  --sh: 0 12px 32px -8px rgba(0, 0, 0, 0.6);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #0e2a30;
     --bg2: #08191d;
-    --card: rgba(16, 52, 60, 0.86);
-    --ink: #f0f6b9;
-    --muted: #b2cbc0;
-    --line: rgba(240, 246, 185, 0.16);
-    --accent: #4cc0ce;
-    --accent2: #3ea3af;
-    --scroll: rgba(76, 192, 206, 0.28);
-    --scroll-hover: rgba(76, 192, 206, 0.68);
-    --red: #ff4d6d;
-    --sel: #f0f6b9;
+    --card: rgba(14, 44, 51, 0.92);
+    --ink: #f3f7d4;
+    --muted: #bad4ca;
+    --line: rgba(243, 247, 212, 0.18);
+    --accent: #56b4e9;
+    --accent2: #009e73;
+    --scroll: rgba(86, 180, 233, 0.28);
+    --scroll-hover: rgba(86, 180, 233, 0.68);
+    --red: #f07d42;
+    --sel: #f3f7d4;
     --edge: #28646e;
     --edge-ext: #173134;
     --ext-dot: #4b6465;
-    --dim: rgba(240, 246, 185, 0.06);
+    --dim: rgba(243, 247, 212, 0.07);
     --node-dim: #1b383e;
     --sh: 0 12px 32px -8px rgba(0, 0, 0, 0.6);
   }
@@ -914,6 +940,115 @@ input[type='range'] {
   height: 9px;
   border-radius: 50%;
   display: inline-block;
+  flex: none;
+}
+.legend i.leg-dash {
+  background: var(--leg-cor, currentColor);
+  box-shadow: 0 0 0 2px var(--leg-cor, currentColor);
+  width: 8px;
+  height: 8px;
+}
+.legend i.leg-dia {
+  background: var(--leg-cor, currentColor);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1.5px var(--bg),
+    0 0 0 3px var(--leg-cor, currentColor);
+  width: 7px;
+  height: 7px;
+  margin: 0 2px;
+}
+.legend i.leg-line {
+  width: 12px;
+  height: 3px;
+  border-radius: 1px;
+}
+.tbl-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(8, 25, 29, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.tbl-modal {
+  position: relative !important;
+  width: min(920px, 100%);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: inspReveal 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.tbl-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.tbl-head h2 {
+  margin: 2px 0 0;
+  font-size: 16px;
+}
+.tbl-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.tbl-tools .seg {
+  flex: 1 1 320px;
+}
+.tbl-search {
+  flex: 0 1 220px;
+  border: 1px solid var(--line);
+  background: transparent;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+}
+.tbl-wrap {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.doc-table th,
+.doc-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.doc-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--card);
+  z-index: 1;
+}
+.doc-table th button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 11.5px;
+  color: var(--ink);
+}
+.doc-table td.num {
+  font:
+    500 12px 'JetBrains Mono',
+    monospace;
+}
+.doc-table tbody tr:hover {
+  background: var(--dim);
 }
 
 .zoom-bar {

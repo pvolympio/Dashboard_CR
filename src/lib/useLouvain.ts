@@ -1,10 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { comunidadesSubgrafo, preparaSubgrafoDocentes, type Comunidades, type Rede } from './rede'
+import {
+  comunidadesPrecalculadas,
+  comunidadesSubgrafo,
+  preparaSubgrafoDocentes,
+  type Comunidades,
+  type Rede,
+} from './rede'
 import type { WorkerRequest, WorkerResponse } from '../workers/louvainHandler'
 
-/** Executa Louvain em Web Worker com debounce de 120 ms e cancelamento de respostas obsoletas. */
-export function useLouvain(rede: Rede | null, w: Float64Array, resolucao: number) {
-  const [com, setCom] = useState<Comunidades | null>(null)
+/**
+ * Executa Louvain reprodutível (sementes fixas mulberry32) em Web Worker com debounce de 120 ms.
+ * Quando `usarPrecalculadas` é verdadeiro e `rede.comunidadesPadrao` existe, retorna a partição
+ * pré-calculada do artigo sem recalcular no navegador.
+ */
+export function useLouvain(rede: Rede | null, w: Float64Array, resolucao: number, usarPrecalculadas = false) {
+  const prePadrao = useMemo(() => (rede ? comunidadesPrecalculadas(rede) : null), [rede])
+  const pre = usarPrecalculadas ? prePadrao : null
+  const [comDyn, setComDyn] = useState<Comunidades | null>(null)
   const [calculando, setCalculando] = useState(false)
   const sub = useMemo(() => (rede ? preparaSubgrafoDocentes(rede) : null), [rede])
 
@@ -22,7 +34,7 @@ export function useLouvain(rede: Rede | null, w: Float64Array, resolucao: number
 
     worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
       if (e.data.id !== reqIdRef.current) return
-      setCom(e.data.com)
+      setComDyn(e.data.com)
       setCalculando(false)
     }
 
@@ -33,10 +45,10 @@ export function useLouvain(rede: Rede | null, w: Float64Array, resolucao: number
   }, [sub])
 
   useEffect(() => {
-    if (!sub) return
+    if (pre || !sub) return
     const worker = workerRef.current
     if (!worker) {
-      setCom(comunidadesSubgrafo(sub, w, resolucao))
+      setComDyn(comunidadesSubgrafo(sub, w, resolucao))
       return
     }
     const dispara = () => {
@@ -53,7 +65,7 @@ export function useLouvain(rede: Rede | null, w: Float64Array, resolucao: number
     }
     const timer = window.setTimeout(dispara, 120)
     return () => window.clearTimeout(timer)
-  }, [sub, w, resolucao])
+  }, [pre, sub, w, resolucao])
 
-  return { com, calculando }
+  return { com: pre ?? comDyn ?? prePadrao, calculando: pre ? false : calculando }
 }
